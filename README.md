@@ -22,4 +22,11 @@ Python 3.11+, FastAPI, SQLAlchemy + SQLite for local development (migration path
 See [ROADMAP.md](ROADMAP.md) and GitHub Issues. Each phase needs working code, tests and verification before it is marked complete.
 
 ## Status
-**MVP baseline:** RSS collection, keyword intelligence, trend comparisons, dashboard, CSV export and single-operator security are merged. Docker deployment passed CI and container smoke tests; live hosting is not configured. See [deployment instructions](docs/DEPLOYMENT.md). Advanced trained models, live source validation and enterprise security remain outstanding.
+**Analyst pilot:** manual RSS/Atom, UTC date-aware coverage, source health,
+matched-source comparisons, evidence-linked briefs, related-headline review,
+search/pagination, CSV and JSON exports, single-operator authentication.
+See [setup](SETUP.md), [analyst method](docs/ANALYST_METHOD.md),
+[source onboarding](docs/SOURCE_CATALOG.md) and [audit results](docs/QA_AUDIT.md).
+No paid API or social-account automation. Not a production agency release:
+live feed permissions/availability, model validation, enterprise security and
+longitudinal analyst verification remain outstanding.

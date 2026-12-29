@@ -1,5 +1,16 @@
-# Trends methodology
+# Coverage trends
 
-Daily topic volume uses UTC publication/observation timestamps. Seven-day comparisons count distinct topics per article in two nonoverlapping windows. If the previous window has zero observations, percent change is undefined (null), not infinity. All counts are sensitive to source coverage and feed completeness. A spike is not automatically a geopolitical risk prediction, nor evidence of representative public opinion.
+All report windows are inclusive UTC dates with an exclusive next-day boundary.
+Only publisher-reported publication dates are used. The default excludes the
+current incomplete UTC day; old undated articles remain searchable but excluded
+from trends. An explicit partial/future window is flagged.
 
-Future work: normalize by active-source coverage, quantify uncertainty, compare source diversity, and identify coordinated syndication.
+The report calculates actual matching counts across the two date windows,
+raw change, topic shares and descriptive matched-source percentage-point
+changes when enough common-source observations exist. The 5,000-item cap is
+checked before computing trends; oversized comparisons return a clear warning.
+Daily charts show zero collected articles on missing days, not proof no events
+occurred. Topic totals may exceed article counts due to multi-label matching.
+
+Source completeness and syndication remain unknown; matched-source comparisons
+are not statistical significance tests. See [ANALYST_METHOD.md](ANALYST_METHOD.md).

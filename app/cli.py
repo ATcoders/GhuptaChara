@@ -30,12 +30,20 @@ def main():
             query = select(Source).order_by(Source.id)
             if args.source_id is not None:
                 query = query.where(Source.id == args.source_id)
-            for source in session.scalars(query).all():
+            sources = session.scalars(query).all()
+            if not sources:
+                print("No matching sources configured")
+                return 1
+            failed = False
+            for source in sources:
                 try:
                     run = collect_source(session, source)
                     print(f"{source.name}: {run.inserted_count}/{run.found_count} new articles")
                 except Exception as exc:
-                    print(f"{source.name}: FAILED ({type(exc).__name__}: {exc})")
+                    print(f"{source.name}: FAILED ({type(exc).__name__})")
+                    failed = True
+            return int(failed)
+    return 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
