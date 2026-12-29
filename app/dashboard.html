@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GhuptaChara | Intelligence Dashboard</title>
+<style>
+:root{font-family:system-ui,sans-serif;color-scheme:dark;background:#0b1220;color:#e6edf6}
+body{max-width:1100px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+h1{letter-spacing:.02em} .muted{color:#9eacc1}.panel{background:#141f31;border:1px solid #293a50;border-radius:12px;padding:20px;margin:18px 0}
+button{background:#3479d7;border:0;color:white;padding:10px 16px;border-radius:8px;cursor:pointer}
+a{color:#8cbcff}li{margin:12px 0} .pill{display:inline-block;background:#263d57;border-radius:8px;padding:5px 10px;margin:4px}
+</style></head><body>
+<header><div><h1>GhuptaChara</h1><p class="muted">Public-source intelligence · Evidence first</p></div><button id="refresh">Refresh</button></header>
+<section class="panel"><h2>Overview</h2><div id="overview">Loading…</div><p class="muted">Keyword-based article tone is not representative public opinion.</p></section>
+<section class="panel"><h2>Latest articles</h2><p><a href="/api/v1/export.csv">Export CSV</a></p><form id="search"><input id="query" aria-label="Search articles" maxlength="200" required><button>Search</button></form><ul id="articles"></ul></section>
+<script>
+const overview=document.getElementById('overview'), articles=document.getElementById('articles');
+async function load(){
+ overview.textContent='Loading…';articles.replaceChildren();
+ try{
+ const [o,a]=await Promise.all([fetch('/api/v1/overview'),fetch('/api/v1/articles?limit=50')]);
+ if(!o.ok||!a.ok)throw Error('API request failed');
+ const summary=await o.json(), rows=await a.json();
+ overview.replaceChildren();
+ for(const [label,value] of [['Articles sampled',summary.article_count],['Source domains',summary.distinct_source_domains],...Object.entries(summary.topic_counts).map(([k,v])=>[k,v])]){
+ const span=document.createElement('span');span.className='pill';span.textContent=label+': '+value;overview.append(span);
+ }
+ for(const item of rows){const li=document.createElement('li'), link=document.createElement('a');
+ link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=item.title;li.append(link);articles.append(li);}
+ if(!rows.length)articles.textContent='No articles yet. Add a permitted RSS source and run collection.';
+ }catch(e){overview.textContent='Unable to load data: '+e.message;}
+}
+document.getElementById('search').addEventListener('submit',async event=>{
+ event.preventDefault();
+ try {
+ const response=await fetch('/api/v1/search?q='+encodeURIComponent(document.getElementById('query').value));
+ if(!response.ok)throw Error('Search failed');
+ const rows=await response.json();articles.replaceChildren();
+ for(const item of rows){const li=document.createElement('li'),link=document.createElement('a');link.href=item.url;link.textContent=item.title;link.rel='noopener noreferrer';link.target='_blank';li.append(link);articles.append(li);}
+ if(!rows.length)articles.textContent='No matching articles.';
+ }catch(e){articles.textContent=e.message;}
+});
+document.getElementById('refresh').addEventListener('click',load);load();
+</script></body></html>
