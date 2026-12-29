@@ -1,0 +1,22 @@
+name: Container smoke test
+on:
+  push:
+  pull_request:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ghuptachara-test .
+      - run: |
+          docker run -d --name gc-test -p 127.0.0.1:8000:8000 -e GC_ACCESS_TOKEN=ci-test-only-012345678901234567890123 ghuptachara-test
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/dashboard)" = 401
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/dashboard | grep GhuptaChara
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/articles
+      - if: always()
+        run: docker logs gc-test || true
