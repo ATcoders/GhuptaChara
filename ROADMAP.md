@@ -19,3 +19,18 @@
 
 ## MVP scope
 English-language geopolitical monitoring initially, designed to support other domains later. Manual runs, free/permitted sources, explainable statistics, no paid APIs. Social media connectors require separate compliance review and are not part of the first ingestion milestone.
+
+## Analyst pilot audit increment, 2026-12-29
+
+- [x] Publication dates, excerpts and source-attributed run status; schema migration.
+- [x] Date-filtered two-window comparison with source-mix controls, coverage
+  warnings, topic evidence, related headlines and evidence-linked observations.
+- [x] Web analyst brief, source health, pagination, filtered CSV and brief JSON.
+- [x] Synthetic acceptance scenarios and local Chromium user-flow test.
+- [ ] Permission-reviewed live source pilot, data-quality monitoring and
+  independent labeled model benchmark.
+- [ ] Multi-user analyst review workflow, production hardening and operational
+  deployment.
+
+See the [method and acceptance gates](docs/ANALYST_METHOD.md) and
+[audit results](docs/QA_AUDIT.md) for detailed evidence.

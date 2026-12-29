@@ -1,6 +1,6 @@
-# Manual RSS ingestion
+# Manual RSS/Atom ingestion
 
-After [setup](../SETUP.md), migrate the database:
+Migrate the database, then configure feeds whose publishers permit the intended use.
 
 ```bash
 python -m alembic upgrade head
@@ -9,11 +9,28 @@ python -m app.cli list-sources
 python -m app.cli collect
 ```
 
-Replace the example URL with a feed whose publisher permits automated retrieval. Feed source URLs are validated before retrieval, redirect following is disabled, and XML payloads are size-limited. This is a manual-only collector; there is no scheduler, no source preloaded by default, and no social media collection. The database records a collection run and deduplicates by article URL.
+Replace the example URL with a real permission-reviewed feed; see
+[SOURCE_CATALOG.md](SOURCE_CATALOG.md). Collect only by operator action.
+Use `collect --source-id ID` for one configured feed. The command returns
+a nonzero exit code if any attempted source failed or if no source was found.
 
-## Known limitations
-- RSS/Atom publication dates are not parsed yet.
-- The collector does not extract article bodies or follow article links.
-- DNS rebinding is not fully prevented by preflight DNS validation; do not expose this CLI to untrusted users or run it on privileged networks.
-- Source-level errors are printed to the CLI and counted; error details are not persisted.
-- The database is SQLite for local development. Concurrent writers require additional design.
+The collector validates public HTTP(S) addresses, disables redirects and bounds
+XML payloads and item counts. It stores publisher-reported dates in UTC, leaves
+ambiguous dates unknown, converts embedded HTML excerpts to plain text,
+deduplicates URLs after removing common tracking parameters and fragments, and
+backfills a previously missing date if the same source later provides it.
+Source-attributed run status and a safe error type are visible in the dashboard.
+The 0002 migration preserves old records; prior unattributed runs remain
+unattributed and missing dates remain unknown until a feed provides them.
+
+## Limits
+- No full-article fetching, scheduling, automatic source enrollment or paid APIs.
+- No bypassing access controls or redirect restrictions; use the final
+  permission-reviewed HTTPS feed URL when a redirect occurs.
+- 250 items per feed, max 2 MB; old records not currently in the feed may never
+  receive a publication timestamp. Historic tracking URL variants aren't merged
+  automatically; cross-publisher syndication remains a known limitation.
+- Preflight DNS checking is not full DNS-rebinding protection: trusted operator
+  only, isolated network egress, no arbitrary user-provided feed URLs in a
+  public-facing API.
+- SQLite is for one local operator; concurrent writes remain limited.

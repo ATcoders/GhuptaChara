@@ -1,42 +1,68 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GhuptaChara | Intelligence Dashboard</title>
+<title>GhuptaChara | Analyst workspace</title>
 <style>
-:root{font-family:system-ui,sans-serif;color-scheme:dark;background:#0b1220;color:#e6edf6}
-body{max-width:1100px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
-h1{letter-spacing:.02em} .muted{color:#9eacc1}.panel{background:#141f31;border:1px solid #293a50;border-radius:12px;padding:20px;margin:18px 0}
-button{background:#3479d7;border:0;color:white;padding:10px 16px;border-radius:8px;cursor:pointer}
-a{color:#8cbcff}li{margin:12px 0} .pill{display:inline-block;background:#263d57;border-radius:8px;padding:5px 10px;margin:4px}
+:root{font:15px system-ui,sans-serif;color:#e8eef5;background:#0b121c;color-scheme:dark;--muted:#9aadc0;--line:#253748;--panel:#121e2a;--accent:#79d9cc}*{box-sizing:border-box}
+body{margin:0}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px max(24px,calc((100vw - 1260px)/2));border-bottom:1px solid var(--line);background:#101b27}header strong{font-size:20px;letter-spacing:.045em}header nav{display:flex;flex-wrap:wrap;gap:16px}a{color:#8bdcd4;text-decoration:none}a:hover{text-decoration:underline}main{max-width:1308px;margin:auto;padding:28px 24px 50px}h1{margin:0;font-size:30px;font-weight:650}h2{font-size:19px;margin:0 0 12px}h3{font-size:15px;margin:16px 0 6px}.muted,small{color:var(--muted)}p{line-height:1.5;margin:8px 0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin:20px 0}.controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.controls label{display:grid;gap:6px;font-size:13px;color:var(--muted)}input,select,button,.button{min-height:40px;border:1px solid #395165;border-radius:7px;padding:8px 12px;background:#0d1721;color:#e8eef5;font:inherit}input[type=search]{min-width:220px;max-width:100%}button,.button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-weight:600}button.primary{background:#247d73;border-color:#247d73;color:white}button:disabled{opacity:.45;cursor:not-allowed}button:hover,.button:hover{border-color:var(--accent);text-decoration:none}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.metric{background:#0d1721;border:1px solid var(--line);border-radius:9px;padding:15px}.metric strong{display:block;font-size:28px;margin-top:5px;color:#f0f8fc;font-variant-numeric:tabular-nums}.metric span{color:var(--muted);font-size:13px}.warning{border-left:3px solid #dba95f;padding:10px 14px;background:#30291f;border-radius:6px;color:#f0dcb9;font-size:13px}.warning ul{padding-left:18px;margin:2px 0}.warning li{margin:4px 0}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}th{background:#182838;color:#aebfd0;font-size:12px;font-weight:600;white-space:nowrap}th,td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}td{font-variant-numeric:tabular-nums}td a{overflow-wrap:anywhere}.up{color:#7ce2cd}.down{color:#f2bc84}.tag{display:inline-block;background:#243a48;color:#c7e7e4;border-radius:5px;padding:3px 7px;margin:2px 4px 2px 0;font-size:12px}.chart{display:flex;align-items:end;height:135px;gap:3px;border-bottom:1px solid #536879;margin-top:14px}.bar{position:relative;flex:1;min-width:2px;background:#4b7594;border-radius:3px 3px 0 0}.bar.current{background:#5abcae}.chart-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:6px}.split{display:grid;grid-template-columns:1.45fr 1fr;gap:20px}.split>.panel{min-width:0;margin:0}.entry{border-bottom:1px solid var(--line);padding:15px 0}.entry:last-child{border-bottom:none}.entry .headline{font-weight:650;font-size:16px;display:block;margin:5px 0;overflow-wrap:anywhere}.entry p{overflow-wrap:anywhere}.section-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.status{font-size:13px;color:var(--muted)}.error{color:#ffb0a9}.empty{padding:18px 0;color:var(--muted)}.pagination{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:10px}details summary{cursor:pointer;color:var(--accent)}details ul{padding-left:20px}details li{margin:8px 0}footer{margin-top:25px;color:var(--muted);font-size:13px}
+@media(max-width:800px){main{padding:20px 14px}.split{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}header{padding:16px;align-items:flex-start;flex-direction:column}.panel{padding:14px}}
 </style></head><body>
-<header><div><h1>GhuptaChara</h1><p class="muted">Public-source intelligence · Evidence first</p></div><button id="refresh">Refresh</button></header>
-<section class="panel"><h2>Overview</h2><div id="overview">Loading…</div><p class="muted">Keyword-based article tone is not representative public opinion.</p></section>
-<section class="panel"><h2>Latest articles</h2><p><a href="/api/v1/export.csv">Export CSV</a></p><form id="search"><input id="query" aria-label="Search articles" maxlength="200" required><button>Search</button></form><ul id="articles"></ul></section>
+<header><strong>GHUPTACHARA</strong><nav aria-label="Sections"><a href="#brief">Intelligence brief</a><a href="#evidence">Evidence library</a><a href="#source-health">Source health</a></nav></header>
+<main><h1>Geopolitical analyst workspace</h1><p class="muted">Public news monitoring · publication-date analysis · manual collection</p>
+<section class="panel" id="brief">
+<div class="section-top"><h2>Intelligence brief</h2><a class="button" id="json-export" href="/api/v1/export.json" aria-disabled="true">Export brief JSON</a></div>
+<form class="controls" id="brief-form">
+<label>Search within coverage<input type="search" id="brief-query" maxlength="200" placeholder="e.g. trade or sanctions"></label>
+<label>Window ending (UTC)<input type="date" id="as-of" min="1971-01-01" max="2099-12-31" required></label>
+<label>Window length<select id="days"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option></select></label>
+<button class="primary" type="submit">Generate brief</button></form>
+<p id="brief-status" class="status" role="status">Loading intelligence brief…</p>
+<div id="brief-result"></div>
+</section>
+<div class="split">
+<section class="panel" id="evidence">
+<div class="section-top"><h2>Evidence library</h2><a class="button" id="csv-export" href="/api/v1/export.csv">Export latest 1,000 CSV</a></div>
+<form class="controls" id="search"><label>Search titles and excerpts<input type="search" id="query" maxlength="200" placeholder="Search all collected articles"></label><button type="submit">Search</button></form>
+<p class="status" id="article-status" role="status">Loading articles…</p><div id="articles"></div><div class="pagination"><button id="previous" disabled>Previous</button><span id="page-number">1</span><button id="next" disabled>Next</button></div>
+</section>
+<section class="panel" id="source-health"><div class="section-top"><h2>Source health</h2><button id="refresh">Refresh data</button></div>
+<p class="muted">Manual collection only. Register permitted RSS feeds and run <code>python -m app.cli collect</code> in the terminal.</p>
+<p class="status" id="source-status" role="status">Loading sources…</p><div id="sources"></div>
+</section></div>
+<footer>Automatically classified keyword evidence is a research aid, not a factual verdict, public opinion measure, or forecast. Read original sources and record independent corroboration before acting.</footer></main>
 <script>
-const overview=document.getElementById('overview'), articles=document.getElementById('articles');
-async function load(){
- overview.textContent='Loading…';articles.replaceChildren();
- try{
- const [o,a]=await Promise.all([fetch('/api/v1/overview'),fetch('/api/v1/articles?limit=50')]);
- if(!o.ok||!a.ok)throw Error('API request failed');
- const summary=await o.json(), rows=await a.json();
- overview.replaceChildren();
- for(const [label,value] of [['Articles sampled',summary.article_count],['Source domains',summary.distinct_source_domains],...Object.entries(summary.topic_counts).map(([k,v])=>[k,v])]){
- const span=document.createElement('span');span.className='pill';span.textContent=label+': '+value;overview.append(span);
- }
- for(const item of rows){const li=document.createElement('li'), link=document.createElement('a');
- link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=item.title;li.append(link);articles.append(li);}
- if(!rows.length)articles.textContent='No articles yet. Add a permitted RSS source and run collection.';
- }catch(e){overview.textContent='Unable to load data: '+e.message;}
+const $=id=>document.getElementById(id);
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;if(cls)n.className=cls;return n}
+function append(parent,...nodes){parent.append(...nodes);return parent}
+function link(title,url){try{const u=new URL(url);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error();const a=el('a',title,'headline');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return el('span',title,'headline')}}
+function table(headers,rows){const t=el('table'),head=el('thead'),r=el('tr');headers.forEach(h=>r.append(el('th',h)));head.append(r);t.append(head);const body=el('tbody');rows.forEach(row=>{const tr=el('tr');row.forEach(v=>{const td=el('td');if(v instanceof Node)td.append(v);else td.textContent=v??'—';tr.append(td)});body.append(tr)});t.append(body);return append(el('div',null,'table-wrap'),t)}
+function displayTime(s){return s?new Date(s).toISOString().slice(0,16).replace('T',' ')+' UTC':'Unknown'}
+async function get(url,signal){const r=await fetch(url,{signal});if(!r.ok)throw Error('Request failed ('+r.status+')');return r.json()}
+function metric(label,value){return append(el('div',null,'metric'),el('span',label),el('strong',value??'—'))}
+function article(item){const card=el('article',null,'entry');card.append(el('div',item.source_name+' · Published: '+displayTime(item.published_at),'muted'),link(item.title,item.url));if(item.excerpt)card.append(el('p',item.excerpt));const tags=el('div');item.topics.forEach(t=>tags.append(el('span',t,'tag')));const hits=item.tone_hits||{};tags.append(el('span',(hits.positive||hits.negative)?item.tone+' keyword tone':'No tone signal','tag'));card.append(tags,el('small','Collected: '+displayTime(item.collected_at)+(item.matched_terms.length?' · Matched: '+item.matched_terms.join(', '):'')));return card}
+function showBrief(data){const root=$('brief-result');root.replaceChildren();const w=data.windows;root.append(el('p','Current: '+w.current_start+' to '+w.current_end+' · Prior: '+w.previous_start+' to '+w.previous_end,'muted'));const metrics=el('div',null,'metrics');metrics.append(metric('Current articles',data.current_total),metric('Prior articles',data.previous_total),metric('Sources in both windows',data.matched_source_count),metric('Undated excluded',data.undated_articles_excluded));root.append(metrics);
+ const warning=el('div',null,'warning'), ul=el('ul');data.warnings.forEach(w=>ul.append(el('li',w)));warning.append(ul);root.append(warning);
+ if(data.truncated){root.append(el('p','Too many articles for a complete comparison. Narrow your filter or window.','empty'));return}
+ if(data.status==='no_data'){root.append(el('p','No dated articles match these windows. Run collection, change dates, or clear the query.','empty'));return}
+ if(data.observations.length){root.append(el('h3','Key observations'));const list=el('ul');data.observations.forEach(o=>list.append(el('li',o.text)));root.append(list)}
+ root.append(el('h3','Daily coverage volume'));const chart=el('div',null,'chart');chart.setAttribute('role','img');chart.setAttribute('aria-label','Daily coverage: '+data.daily.map(d=>d.date+': '+d.articles).join(', '));const max=Math.max(1,...data.daily.map(d=>d.articles));data.daily.forEach(d=>{const bar=el('div',null,'bar'+(d.date>=w.current_start?' current':''));bar.style.height=Math.max(1,100*d.articles/max)+'%';bar.title=d.date+': '+d.articles+' articles';chart.append(bar)});root.append(chart,append(el('div',null,'chart-labels'),el('span',w.previous_start+' · prior'),el('span',w.current_start+' · current'),el('span',w.current_end)));
+ root.append(el('h3','Topic coverage changes'),el('p','Matched-source change is the percentage-point difference in topic share among sources appearing in both periods. — means insufficient data.','muted'));
+ const topics=Object.entries(data.topics).sort((a,b)=>b[1].current-a[1].current);const rows=topics.map(([name,x])=>{const d=el('span',x.matched_share_change_pp===null?'—':(x.matched_share_change_pp>0?'+':'')+x.matched_share_change_pp+' pp',x.matched_share_change_pp>0?'up':x.matched_share_change_pp<0?'down':'');const evidence=el('details');evidence.append(el('summary',x.evidence.length?'Read '+x.evidence.length+' links':'No current evidence'));const list=el('ul');x.evidence.forEach(e=>list.append(append(el('li'),link(e.title,e.url),el('small',e.source_name+' · '+displayTime(e.published_at)+' · '+e.matched_terms.join(', ')))));evidence.append(list);return [name,x.previous,x.current,x.current_source_count,x.percent_change===null?'—':x.percent_change+'%',d,evidence]});
+ if(rows.length)root.append(table(['Topic','Prior','Current','Sources','Volume change','Matched share Δ','Evidence'],rows));else root.append(el('p','No configured topic keywords matched.','empty'));
+ root.append(el('h3','Article keyword tone (current window)'));const tone=Object.entries(data.tone_counts).map(([tone,count])=>el('span',tone.replaceAll('_',' ')+': '+count,'tag'));root.append(append(el('div'),...tone),el('p','Not audience sentiment. No signal means no tone words matched. '+data.unclassified_current+' current articles had no topic match.','muted'));
+ const related=data.related_coverage;root.append(el('h3','Related headline coverage'),el('p','Similarity only, not independent confirmation or coordination. Compared '+related.current_sampled+' current and '+related.previous_sampled+' prior headlines (latest '+related.sample_limit_per_window+' per window).','muted'));
+ if(related.groups.length){for(const g of related.groups){const d=el('details',null,'entry');d.append(el('summary',g.anchor_title+' · '+g.current_article_count+' current articles · '+g.current_source_count+' sources · '+g.similar_prior_count+' similar prior'));const list=el('ul');g.evidence.forEach(e=>list.append(append(el('li'),link(e.title,e.url),el('small',e.source_name+' · '+displayTime(e.published_at)))));d.append(list);root.append(d)}}else root.append(el('p','No cross-source near-matching headlines in the bounded sample.','empty'));
+ root.append(el('h3','Coverage by registered source'),table(['Source','Prior','Current'],data.sources.map(s=>[s.source_name,s.previous,s.current])));
 }
-document.getElementById('search').addEventListener('submit',async event=>{
- event.preventDefault();
- try {
- const response=await fetch('/api/v1/search?q='+encodeURIComponent(document.getElementById('query').value));
- if(!response.ok)throw Error('Search failed');
- const rows=await response.json();articles.replaceChildren();
- for(const item of rows){const li=document.createElement('li'),link=document.createElement('a');link.href=item.url;link.textContent=item.title;link.rel='noopener noreferrer';link.target='_blank';li.append(link);articles.append(li);}
- if(!rows.length)articles.textContent='No matching articles.';
- }catch(e){articles.textContent=e.message;}
-});
-document.getElementById('refresh').addEventListener('click',load);load();
+let bRequest,aRequest,sRequest,offset=0,currentQuery='',pageSize=20;
+async function loadBrief(){bRequest?.abort();const c=new AbortController();bRequest=c;const params=new URLSearchParams({as_of:$('as-of').value,days:$('days').value,q:$('brief-query').value.trim()});$('brief-status').textContent='Generating…';$('brief-result').replaceChildren();$('json-export').setAttribute('aria-disabled','true');$('json-export').removeAttribute('href');
+ try{const data=await get('/api/v1/brief?'+params,c.signal);if(c.signal.aborted)return;showBrief(data);$('brief-status').textContent='Report ready · '+data.dated_articles_in_windows+' dated articles in both windows';$('json-export').href='/api/v1/export.json?'+params;$('json-export').removeAttribute('aria-disabled')}catch(e){if(e.name!=='AbortError')$('brief-status').textContent='Unable to generate brief: '+e.message}}
+async function loadArticles(){aRequest?.abort();const c=new AbortController();aRequest=c;$('article-status').textContent='Loading…';$('previous').disabled=true;$('next').disabled=true;$('articles').replaceChildren();const params=new URLSearchParams({q:currentQuery,limit:pageSize+1,offset});try{const rows=await get('/api/v1/articles?'+params,c.signal);if(c.signal.aborted)return;if(!rows.length)$('articles').append(el('p','No matching articles.','empty'));rows.slice(0,pageSize).forEach(item=>$('articles').append(article(item)));$('article-status').textContent=rows.length?'Showing '+(offset+1)+'–'+(offset+Math.min(pageSize,rows.length))+' collected articles':'No results';$('page-number').textContent=Math.floor(offset/pageSize)+1;$('previous').disabled=offset===0;$('next').disabled=rows.length<=pageSize;$('csv-export').href='/api/v1/export.csv?'+new URLSearchParams({q:currentQuery,limit:1000})}catch(e){if(e.name!=='AbortError')$('article-status').textContent='Unable to load evidence: '+e.message}}
+async function loadSources(){sRequest?.abort();const c=new AbortController();sRequest=c;$('sources').replaceChildren();$('source-status').textContent='Loading…';try{const data=await get('/api/v1/sources',c.signal);if(c.signal.aborted)return;$('source-status').textContent=data.sources.length+' registered sources · '+data.legacy_unattributed_runs+' historic runs without attribution';if(!data.sources.length)$('sources').append(el('p','No sources registered yet.','empty'));for(const item of data.sources){const card=el('article',null,'entry');card.append(link(item.name,item.url),el('span',item.status.replaceAll('_',' ')+(item.error_kind?' · '+item.error_kind:''),'tag'),el('p',item.articles+' articles · '+item.dated_articles+' dated'),el('small','Last attempt: '+displayTime(item.last_attempt)+' · Last success: '+displayTime(item.last_success)));$('sources').append(card)}}catch(e){if(e.name!=='AbortError')$('source-status').textContent='Unable to load source health: '+e.message}}
+$('as-of').value=new Date(Date.now()-86400000).toISOString().slice(0,10);
+$('brief-form').addEventListener('submit',e=>{e.preventDefault();loadBrief()});
+$('search').addEventListener('submit',e=>{e.preventDefault();currentQuery=$('query').value.trim();offset=0;loadArticles()});
+$('previous').addEventListener('click',()=>{offset=Math.max(0,offset-pageSize);loadArticles()});
+$('next').addEventListener('click',()=>{offset+=pageSize;loadArticles()});
+$('refresh').addEventListener('click',()=>{loadBrief();loadArticles();loadSources()});
+loadBrief();loadArticles();loadSources();
 </script></body></html>

@@ -4,11 +4,15 @@ from __future__ import annotations
 import ipaddress
 import socket
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
+from urllib.parse import parse_qsl, urlencode, urlunsplit
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Article, CollectionRun, Source
@@ -58,7 +62,76 @@ def _child_text(element: ET.Element, name: str) -> str:
             return (child.text or "").strip()
     return ""
 
-def parse_feed(payload: bytes) -> list[dict[str, str]]:
+class _ExcerptParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style"}:
+            self.hidden += 1
+        elif not self.hidden and tag in {"p", "br", "div", "li"}:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style"}:
+            self.hidden = max(0, self.hidden - 1)
+        elif not self.hidden and tag in {"p", "div", "li"}:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+
+
+def clean_excerpt(value: str) -> str:
+    parser = _ExcerptParser()
+    parser.feed(value)
+    parser.close()
+    return " ".join("".join(parser.parts).split())
+
+
+def publication_time(value: str) -> datetime | None:
+    if not value:
+        return None
+    for parse in (datetime.fromisoformat, parsedate_to_datetime):
+        try:
+            timestamp = parse(value)
+            if timestamp.tzinfo is not None and timestamp.utcoffset() is not None:
+                return timestamp.astimezone(timezone.utc)
+        except (ValueError, TypeError, OverflowError):
+            continue
+    return None  # Do not fabricate publication time or assume an unknown zone.
+
+
+def canonical_article_url(value: str) -> str | None:
+    if len(value) > 2048 or any(ord(c) < 32 for c in value):
+        return None
+    try:
+        parts = urlsplit(value)
+        if (parts.scheme not in {"http", "https"} or not parts.hostname
+                or parts.username or parts.password or parts.port not in {None, 80, 443}):
+            return None
+        host = parts.hostname.rstrip(".").lower()
+        if host == "localhost" or host.endswith((".local", ".localhost", ".internal")):
+            return None
+        try:
+            if not ipaddress.ip_address(host).is_global:
+                return None
+        except ValueError:
+            pass
+        # Preserve order and duplicates; remove only clearly identified tracking keys.
+        pairs = parse_qsl(parts.query, keep_blank_values=True)
+        kept = [(key, val) for key, val in pairs
+                if not key.lower().startswith("utm_") and key.lower() not in {"fbclid", "gclid"}]
+        query = parts.query if len(kept) == len(pairs) else urlencode(kept)
+        return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path or "/", query, ""))
+    except ValueError:
+        return None
+
+
+def parse_feed(payload: bytes) -> list[dict]:
     if len(payload) > MAX_FEED_BYTES or b"\x00" in payload or b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
         raise ValueError("Unsupported or unsafe XML")
     root = ET.fromstring(payload)
@@ -74,7 +147,7 @@ def parse_feed(payload: bytes) -> list[dict[str, str]]:
         raise ValueError("Expected RSS or Atom feed")
     output = []
     for entry in entries[:MAX_ENTRIES]:
-        title = _child_text(entry, "title")[:1000]
+        title = clean_excerpt(_child_text(entry, "title"))[:1000]
         link = _child_text(entry, "link")
         if kind == "feed":
             for child in entry:
@@ -83,33 +156,55 @@ def parse_feed(payload: bytes) -> list[dict[str, str]]:
                     break
         if not title or not link:
             continue
-        parts = urlsplit(link)
-        if parts.scheme not in ("https", "http") or not parts.hostname:
+        url = canonical_article_url(link)
+        if not url:
             continue
-        output.append({"title": title, "url": link[:2048], "summary": _child_text(entry, "description")[:10000] or _child_text(entry, "summary")[:10000]})
+        date_text = _child_text(entry, "published") if kind == "feed" else (
+            _child_text(entry, "pubDate") or _child_text(entry, "date"))
+        # Atom updated is not the publication timestamp.
+        summary = clean_excerpt(_child_text(entry, "description") or _child_text(entry, "summary"))[:10000]
+        output.append({"title": title, "url": url, "summary": summary,
+                       "published_at": publication_time(date_text)})
     return output
 
 def collect_source(session: Session, source: Source, *, payload: bytes | None = None) -> CollectionRun:
-    run = CollectionRun(started_at=datetime.now(timezone.utc), status="running", found_count=0, inserted_count=0, error_count=0)
+    source_id = source.id
+    source_url = source.url
+    started = datetime.now(timezone.utc)
+    run = CollectionRun(source_id=source_id, started_at=started, status="running",
+                        found_count=0, inserted_count=0, error_count=0)
     session.add(run)
     session.flush()
     try:
-        records = parse_feed(payload if payload is not None else fetch_feed(source.url))
+        records = parse_feed(payload if payload is not None else fetch_feed(source_url))
         run.found_count = len(records)
         for item in records:
-            existing = session.scalar(select(Article.id).where(Article.canonical_url == item["url"]))
+            existing = session.scalar(select(Article).where(Article.canonical_url == item["url"]))
             if existing is not None:
+                # Backfill missing dates when a previously seen feed item supplies one.
+                if existing.published_at is None and item["published_at"] and existing.source_id == source_id:
+                    existing.published_at = item["published_at"]
                 continue
-            session.add(Article(source_id=source.id, title=item["title"], canonical_url=item["url"], summary=item["summary"], collected_at=datetime.now(timezone.utc)))
-            session.flush()
-            run.inserted_count += 1
+            try:
+                with session.begin_nested():
+                    session.add(Article(source_id=source_id, title=item["title"],
+                                        canonical_url=item["url"], summary=item["summary"],
+                                        published_at=item["published_at"], collected_at=started))
+                    session.flush()
+            except IntegrityError:
+                # Another writer may have inserted the URL. Any unrelated error still fails the run.
+                if session.scalar(select(Article.id).where(Article.canonical_url == item["url"])) is None:
+                    raise
+            else:
+                run.inserted_count += 1
         run.status = "completed"
-    except Exception:
+        run.finished_at = datetime.now(timezone.utc)
+        session.commit()
+        return run
+    except Exception as exc:
         session.rollback()
-        run = CollectionRun(started_at=datetime.now(timezone.utc), status="failed", found_count=0, inserted_count=0, error_count=1, finished_at=datetime.now(timezone.utc))
-        session.add(run)
+        session.add(CollectionRun(source_id=source_id, started_at=started, status="failed",
+                                  found_count=0, inserted_count=0, error_count=1,
+                                  error_kind=type(exc).__name__[:64], finished_at=datetime.now(timezone.utc)))
         session.commit()
         raise
-    run.finished_at = datetime.now(timezone.utc)
-    session.commit()
-    return run

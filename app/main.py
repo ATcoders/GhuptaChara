@@ -1,3 +1,5 @@
+import base64
+import hashlib
 from pathlib import Path
 from secrets import compare_digest
 from fastapi import FastAPI, Request
@@ -19,7 +21,12 @@ app.include_router(router)
 
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():
-    return FileResponse(Path(__file__).with_name("dashboard.html"))
+    path = Path(__file__).with_name("dashboard.html")
+    script = path.read_text(encoding="utf-8").split("<script>", 1)[1].split("</script>", 1)[0]
+    digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+    policy = (f"default-src 'self'; script-src 'sha256-{digest}'; style-src 'self' 'unsafe-inline'; "
+              "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+    return FileResponse(path, headers={"Content-Security-Policy": policy})
 
 if settings.production and len(settings.access_token) < 32:
     raise RuntimeError("Production requires GC_ACCESS_TOKEN of at least 32 characters")
@@ -27,7 +34,6 @@ if settings.production and len(settings.access_token) < 32:
 @app.middleware("http")
 async def security(request: Request, call_next):
     if settings.access_token and request.url.path != "/health":
-        import base64
         authorization = request.headers.get("authorization", "")
         valid = False
         if authorization.startswith("Basic "):

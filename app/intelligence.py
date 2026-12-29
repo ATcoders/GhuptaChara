@@ -7,11 +7,17 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 TOPICS = {
-    "geopolitics": {"diplomacy", "diplomatic", "sanctions", "treaty", "border", "summit", "embassy"},
-    "security": {"security", "conflict", "military", "missile", "defense", "defence", "attack"},
-    "economy": {"inflation", "trade", "tariff", "economy", "economic", "exports", "imports"},
-    "technology": {"technology", "artificial", "intelligence", "semiconductor", "cyber", "chip"},
-    "climate": {"climate", "emissions", "flood", "drought", "renewable", "warming"},
+    "geopolitics": {"diplomacy", "diplomatic", "sanctions", "sanction", "treaty", "treaties",
+                    "border", "borders", "summit", "embassy", "foreign policy", "ceasefire", "alliance"},
+    "security": {"security", "conflict", "military", "missile", "missiles", "defense", "defence",
+                 "attack", "attacks", "ceasefire", "war", "armed forces", "peacekeeping"},
+    "economy": {"inflation", "trade", "tariff", "tariffs", "economy", "economic", "exports", "imports",
+                "supply chain", "shipping", "recession"},
+    "technology": {"technology", "artificial intelligence", "semiconductor", "semiconductors",
+                   "cyber", "chip", "chips", "cybersecurity", "data center"},
+    "climate": {"climate", "emissions", "flood", "flooding", "drought", "renewable", "warming"},
+    "energy": {"oil", "natural gas", "energy", "opec", "electricity", "lng"},
+    "humanitarian": {"humanitarian", "refugee", "refugees", "displacement", "food aid", "famine"},
 }
 POSITIVE = {"agreement", "peace", "growth", "improve", "recovery", "cooperation", "success"}
 NEGATIVE = {"war", "attack", "crisis", "decline", "threat", "violence", "disaster"}
@@ -31,8 +37,10 @@ def analyze(title: str, summary: str, source_url: str) -> Analysis:
     """A transparent keyword baseline, not a trained sentiment or fact-checking model."""
     if urlsplit(source_url).scheme not in {"http", "https"} or not urlsplit(source_url).hostname:
         raise ValueError("Valid source URL required")
-    words = set(re.findall(r"[a-z]+", f"{title} {summary}".lower()))
-    matches = {topic: words & terms for topic, terms in TOPICS.items()}
+    tokens = re.findall(r"[a-z]+", f"{title} {summary}".lower())
+    words = set(tokens)
+    phrases = {" ".join(tokens[i:i + 2]) for i in range(len(tokens) - 1)}
+    matches = {topic: (words | phrases) & terms for topic, terms in TOPICS.items()}
     topics = tuple(sorted(topic for topic, found in matches.items() if found))
     pos, neg = len(words & POSITIVE), len(words & NEGATIVE)
     sentiment = "positive" if pos > neg else "negative" if neg > pos else "neutral"
@@ -49,7 +57,7 @@ def summarize_articles(items: list[Analysis]) -> dict:
         "distinct_source_domains": len(domains),
         "topic_counts": dict(sorted(topics.items())),
         "article_tone_counts": dict(sorted(sentiment.items())),
-        "method": "transparent keyword baseline; counts reflect collected articles, not public opinion",
+        "method": "transparent keyword baseline; tone is matched language, not public opinion or stance",
         "evidence": [{"title": x.title, "url": x.source_url, "topics": list(x.topics),
                       "tone": x.sentiment, "matched_terms": list(x.evidence_terms)} for x in items],
     }
