@@ -10,7 +10,7 @@ a{color:#8cbcff}li{margin:12px 0} .pill{display:inline-block;background:#263d57;
 </style></head><body>
 <header><div><h1>GhuptaChara</h1><p class="muted">Public-source intelligence · Evidence first</p></div><button id="refresh">Refresh</button></header>
 <section class="panel"><h2>Overview</h2><div id="overview">Loading…</div><p class="muted">Keyword-based article tone is not representative public opinion.</p></section>
-<section class="panel"><h2>Latest articles</h2><ul id="articles"></ul></section>
+<section class="panel"><h2>Latest articles</h2><p><a href="/api/v1/export.csv">Export CSV</a></p><form id="search"><input id="query" aria-label="Search articles" maxlength="200" required><button>Search</button></form><ul id="articles"></ul></section>
 <script>
 const overview=document.getElementById('overview'), articles=document.getElementById('articles');
 async function load(){
@@ -28,5 +28,15 @@ async function load(){
  if(!rows.length)articles.textContent='No articles yet. Add a permitted RSS source and run collection.';
  }catch(e){overview.textContent='Unable to load data: '+e.message;}
 }
+document.getElementById('search').addEventListener('submit',async event=>{
+ event.preventDefault();
+ try {
+ const response=await fetch('/api/v1/search?q='+encodeURIComponent(document.getElementById('query').value));
+ if(!response.ok)throw Error('Search failed');
+ const rows=await response.json();articles.replaceChildren();
+ for(const item of rows){const li=document.createElement('li'),link=document.createElement('a');link.href=item.url;link.textContent=item.title;link.rel='noopener noreferrer';link.target='_blank';li.append(link);articles.append(li);}
+ if(!rows.length)articles.textContent='No matching articles.';
+ }catch(e){articles.textContent=e.message;}
+});
 document.getElementById('refresh').addEventListener('click',load);load();
 </script></body></html>
