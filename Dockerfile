@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /srv/app
+RUN groupadd --system gc && useradd --system --gid gc gc && mkdir /data && chown gc:gc /data
+COPY . .
+RUN pip install --no-cache-dir .
+USER gc
+ENV GC_DATABASE_URL=sqlite:////data/ghuptachara.db GC_PRODUCTION=true
+EXPOSE 8000
+CMD ["sh","-c","python -m alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
