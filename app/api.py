@@ -1,5 +1,5 @@
 """Read-only dashboard endpoints with bounded pagination."""
-from datetime import date
+from datetime import date, timezone
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,7 +35,6 @@ def trends(as_of: date, days: int = Query(7, ge=1, le=90), limit: int = Query(10
     records = [{"timestamp": x.published_at or x.collected_at,
                 "topics": analyze(x.title, x.summary or "", x.canonical_url).topics} for x in rows]
     # SQLite may return naive UTC datetimes; interpret stored naive values as UTC.
-    from datetime import timezone
     for record in records:
         if record["timestamp"].tzinfo is None:
             record["timestamp"] = record["timestamp"].replace(tzinfo=timezone.utc)
