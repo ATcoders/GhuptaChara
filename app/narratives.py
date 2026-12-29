@@ -1,5 +1,4 @@
 """Simple transparent narrative grouping by shared topic and matched terms."""
-from collections import defaultdict
 
 def group_narratives(analyses: list, min_shared_terms: int = 2) -> list[dict]:
     """Group only articles sharing a topic and at least N evidence terms.
