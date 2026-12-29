@@ -37,7 +37,7 @@ def validate_public_url(url: str) -> str:
 def fetch_feed(url: str) -> bytes:
     validate_public_url(url)
     # Redirects disabled: never follow a redirect to an internal host.
-    with httpx.Client(timeout=15, follow_redirects=False, headers={"User-Agent": USER_AGENT}) as client:
+    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False, headers={"User-Agent": USER_AGENT}) as client:
         with client.stream("GET", url) as response:
             response.raise_for_status()
             if 300 <= response.status_code < 400:
@@ -59,7 +59,7 @@ def _child_text(element: ET.Element, name: str) -> str:
     return ""
 
 def parse_feed(payload: bytes) -> list[dict[str, str]]:
-    if len(payload) > MAX_FEED_BYTES or b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
+    if len(payload) > MAX_FEED_BYTES or b"\x00" in payload or b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
         raise ValueError("Unsupported or unsafe XML")
     root = ET.fromstring(payload)
     kind = _tag_name(root.tag)

@@ -53,7 +53,7 @@ def export_csv(limit: int = Query(1000, ge=1, le=5000), session: Session = Depen
     writer = csv.writer(buffer)
     writer.writerow(["id", "title", "url", "source_id"])
     def safe(value):
-        return "'" + value if value.lstrip().startswith(("=", "+", "-", "@", "\\t", "\\r")) else value
+        return "'" + value if (value.startswith(("\t", "\r", "\n")) or value.lstrip().startswith(("=", "+", "-", "@"))) else value
     for row in rows:
         writer.writerow([row.id, safe(row.title), safe(row.canonical_url), row.source_id])
     return Response(buffer.getvalue(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="articles.csv"'})
