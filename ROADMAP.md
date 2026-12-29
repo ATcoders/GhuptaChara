@@ -9,7 +9,7 @@
 | 4 | Trend and narrative analysis | Basic comparisons merged; normalization pending | Time-series comparisons, baseline-adjusted trends, evidence-backed narrative grouping |
 | 5 | Dashboard and reports | Basic dashboard and CSV merged | Search, filters, charts, source drilldown, CSV/JSON export |
 | 6 | Quality and security | Security baseline merged; audit pending | Automated tests, security checks, source compliance and realistic workflow testing |
-| 7 | Deployment | Container verification pending | Documented production configuration, deployment and smoke tests |
+| 7 | Deployment | Container smoke tests passed; live hosting pending | Documented production configuration, deployment and smoke tests |
 
 ## Definition of done
 - Changes are committed on a feature branch and reviewed through a pull request.
