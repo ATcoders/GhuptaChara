@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import inspect
 from app.main import app
 from app.db import Base, make_engine
-import app.models  # noqa: F401
+from app.models import Source  # noqa: F401
 
 def test_health():
     response = TestClient(app).get("/health")
