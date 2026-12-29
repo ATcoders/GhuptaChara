@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      GC_ACCESS_TOKEN: ${GC_ACCESS_TOKEN:?Set a random access token}
+      GC_PRODUCTION: "true"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+volumes:
+  data:
