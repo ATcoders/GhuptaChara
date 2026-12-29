@@ -22,4 +22,4 @@ Python 3.11+, FastAPI, SQLAlchemy + SQLite for local development (migration path
 See [ROADMAP.md](ROADMAP.md) and GitHub Issues. Each phase needs working code, tests and verification before it is marked complete.
 
 ## Status
-**Phase 0 — repository initialization.** Product code and live collection are not yet implemented.
+**MVP baseline:** RSS collection, keyword intelligence, trend comparisons, dashboard, CSV export and single-operator security are merged. Docker deployment is under verification. See [deployment instructions](docs/DEPLOYMENT.md). Advanced trained models, live source validation and enterprise security remain outstanding.
