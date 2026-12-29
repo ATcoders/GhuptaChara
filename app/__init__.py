@@ -1,0 +1,1 @@
+"""GhuptaChara application."""
