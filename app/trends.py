@@ -8,7 +8,7 @@ def daily_topic_counts(records: list[dict]) -> dict[str, dict[str, int]]:
     for record in records:
         timestamp = record["timestamp"]
         if isinstance(timestamp, str):
-            timestamp = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            timestamp = datetime.fromisoformat(timestamp)
         if timestamp.tzinfo is None:
             raise ValueError("Timezone-aware timestamps required")
         day = timestamp.astimezone(timezone.utc).date().isoformat()
@@ -26,7 +26,7 @@ def compare_windows(records: list[dict], as_of: date, window_days: int = 7) -> d
     for record in records:
         stamp = record["timestamp"]
         if isinstance(stamp, str):
-            stamp = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            stamp = datetime.fromisoformat(stamp)
         if stamp.tzinfo is None:
             raise ValueError("Timezone-aware timestamps required")
         day = stamp.astimezone(timezone.utc).date()
