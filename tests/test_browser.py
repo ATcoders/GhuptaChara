@@ -333,3 +333,83 @@ def test_named_workflow_desktop_review_mobile_release(tmp_path):
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_visual_desk_desktop_and_mobile(tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+    from test_phase4 import PASSWORD
+    from test_phase6 import seed_visual, image_bytes
+    db_url = f"sqlite:///{tmp_path/'visual-browser.db'}"
+    engine = make_engine(db_url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        _, ids = seed_visual(s)
+    engine.dispose()
+    with socket.socket() as soc:
+        soc.bind(("127.0.0.1", 0))
+        port = soc.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    env = {**os.environ, "GC_DATABASE_URL": db_url, "GC_AUTH_MODE": "accounts", "GC_ACCESS_TOKEN": "", "GC_PRODUCTION": "true"}
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                if httpx.get(url+"/health", timeout=.5, trust_env=False).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(.1)
+        else:
+            pytest.fail("Visual server failed to start")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("GC_CHROMIUM_PATH"), headless=True)
+            context = browser.new_context(viewport={"width": 1366, "height": 900},
+                                         http_credentials={"username": "analyst1", "password": PASSWORD})
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(url+"/visual")
+            expect(page.get_by_role("heading", name="Visual intelligence", exact=True)).to_be_visible()
+            page.locator("#as-of").fill("2024-01-15")
+            page.get_by_role("button", name="Load evidence").click()
+            expect(page.locator("#locations")).to_contain_text("India")
+            page.locator("#locations button").first.click()
+            expect(page.locator("#detail")).to_contain_text("Original article")
+            page.locator("#detail select").select_option("medium")
+            page.locator("#detail textarea").fill("The reviewed public meeting article mentions the region.")
+            page.locator("#detail input[type=checkbox]").first.check()
+            page.get_by_role("button", name="Save location judgment").click()
+            expect(page.locator("#detail-status")).to_contain_text("Assessment saved")
+            page.get_by_role("button", name="Relationship graph").click()
+            expect(page.locator("#edges")).to_contain_text("World Bank")
+            page.get_by_role("button", name="Inspect edge evidence").first.click()
+            expect(page.locator("#detail")).to_contain_text("Stored record")
+            page.get_by_role("button", name="Publishing clues").click()
+            expect(page.locator("#flags")).to_contain_text("3 reviewed publisher labels")
+            page.get_by_role("button", name="Inspect publishing evidence").click()
+            expect(page.locator("#detail")).to_contain_text("Original article")
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.get_by_role("button", name="Image checks").click()
+            expect(page.locator("#image-form")).to_be_visible()
+            page.locator("#image-article").fill(str(ids[0]))
+            page.locator("#image-file").set_input_files({"name": "public-fixture.png", "mimeType": "image/png", "buffer": image_bytes()})
+            page.locator("#image-confirm").check()
+            page.get_by_role("button", name="Inspect image", exact=True).click()
+            expect(page.locator("#image-status")).to_contain_text("Inspection saved")
+            expect(page.locator("#detail")).to_contain_text("Photoshop")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert not errors, errors
+            context.close()
+            viewer = browser.new_context(viewport={"width": 390, "height": 844},
+                                         http_credentials={"username": "viewer1", "password": PASSWORD})
+            page = viewer.new_page()
+            page.goto(url+"/visual")
+            page.get_by_role("button", name="Image checks").click()
+            expect(page.locator("#image-access")).to_contain_text("Named analyst or reviewer")
+            expect(page.locator("#image-form")).not_to_be_visible()
+            viewer.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

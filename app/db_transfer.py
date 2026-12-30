@@ -10,7 +10,7 @@ from app.config import settings
 from app.db import Base, make_engine
 from app import models
 
-VERSION = "0008"
+VERSION = "0009"
 
 
 def copy_database(source, target):
@@ -20,7 +20,7 @@ def copy_database(source, target):
     with source.connect() as old, target.begin() as new:
         for conn in (old, new):
             if conn.scalar(text("SELECT version_num FROM alembic_version")) != VERSION:
-                raise ValueError("Migrate both the SQLite backup and PostgreSQL target to 0008 first")
+                raise ValueError("Migrate both the SQLite backup and PostgreSQL target to 0009 first")
         if old.scalar(select(func.count()).select_from(models.CollectionRun).where(models.CollectionRun.status == "running")):
             raise ValueError("Resolve running collection jobs before offline transfer")
         if old.scalar(select(func.count()).select_from(models.Source).where(models.Source.lease_token.is_not(None))):

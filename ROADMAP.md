@@ -58,11 +58,13 @@ The following supersedes the old development milestones for subsequent work.
 | 2 | Scheduler, conditional feed fetching, source management, worker health | Merged (PR #20); local tests and all six GitHub CI jobs passed |
 | 3 | Event stories, watchlists, evidence-threshold alerts | Merged (PR #21); all six CI jobs passed |
 | 4 | Analyst workflow, credibility, audit history, roles and CSRF/rate limits | Merged (PR #23); both merged-commit workflows passed |
-| 5 | English model improvement, evaluation workflow, permitted connectors | Review candidate; multilingual deferred, independent labels pending |
-| 6 | Visual evidence explorer, map and graph, image checks | Not started |
+| 5 | English model improvement, evaluation workflow, permitted connectors | Merged (PR #24); all PR checks passed; multilingual deferred, independent labels pending |
+| 6 | Visual evidence explorer, map and graph, image checks | Implemented; operational validation pending |
 
 See [Phase 1 audit and verification](docs/PHASE1_AUDIT.md), [Phase 2 setup and verification](docs/PHASE2_COLLECTION.md), and [Phase 3 monitoring desk](docs/PHASE3_MONITOR.md).
 
 See [Phase 4 analyst workflow](docs/PHASE4_WORKFLOW.md).
 
 See [Phase 5 analysis and permitted discovery](docs/PHASE5_ANALYSIS.md).
+
+See [Phase 6 visual intelligence](docs/PHASE6_VISUAL.md).
