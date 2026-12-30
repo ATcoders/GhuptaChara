@@ -48,3 +48,7 @@ Follow [Phase 3 setup](docs/PHASE3_MONITOR.md) for additive migration 0006, watc
 ## Phase 4: named accounts and approval workflow
 
 Upgrade to migration 0007, create analyst and reviewer accounts with `python -m app.accounts add USER --role ROLE`, set `GC_AUTH_MODE=accounts` in .env and use http://127.0.0.1:8000/workflow. See [Phase 4 setup](docs/PHASE4_WORKFLOW.md) for all commands and role/approval rules.
+
+## Phase 5
+
+Upgrade to the current head (0008) with `python -m alembic upgrade head` after making a backup. See [English analysis, GDELT, official notice indexes, and optional YouTube preview](docs/PHASE5_ANALYSIS.md).

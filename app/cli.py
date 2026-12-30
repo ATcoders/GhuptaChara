@@ -79,7 +79,7 @@ def main():
             elif args.command == "list-sources":
                 for source in session.scalars(select(Source).order_by(Source.id)):
                     print(f"{source.id}: {source.name} - {source.url} [{source.review_status}] "
-                          f"enabled={source.enabled} scheduled={source.schedule_enabled} interval={source.interval_seconds}s")
+                          f"connector={source.connector_kind} enabled={source.enabled} scheduled={source.schedule_enabled} interval={source.interval_seconds}s")
             elif args.command == "health":
                 recovered = recover_stale_runs(session) if args.recover else 0
                 print(json.dumps({**source_health(session), "recovered": recovered}, ensure_ascii=True, indent=2))
@@ -99,7 +99,7 @@ def main():
                         source = session.get(Source, sid)
                         label = source.name
                         run = collect_source(session, source, approved_only=args.approved_only)
-                        print(f"{label}: {run.inserted_count}/{run.found_count} new articles; {run.skipped_count} skipped; HTTP {run.http_status}")
+                        print(f"{label}: {run.inserted_count}/{run.found_count} new records; {run.skipped_count} skipped; HTTP {run.http_status}")
                     except (CollectionUnavailable, HostDeferred):
                         print(f"Source {sid}: deferred (lease/cooldown)")
                         failed = True
@@ -129,6 +129,8 @@ def main():
                     if args.interval is not None:
                         values["interval_seconds"] = interval(args.interval)
                     if args.url is not None and args.url != source.url:
+                        if source.connector_kind != "rss":
+                            raise ValueError("Register a new discovery connector rather than changing its URL")
                         if (session.scalar(select(Article.id).where(Article.source_id == source.id).limit(1))
                                 or session.scalar(select(CollectionRun.id).where(CollectionRun.source_id == source.id).limit(1))):
                             raise ValueError("Register a new source for a changed URL; preserve historical provenance")
@@ -145,7 +147,8 @@ def main():
                             and canonical_article_url(args.permission_url) and args.permission_note.strip()
                             and len(args.permission_note) <= 4000):
                         raise ValueError("Review requires explicit confirmation, HTTPS feed, public permission URL and notes")
-                    mutate(session, source.id, {"publisher": name_value(args.publisher), "source_kind": args.kind,
+                    mutate(session, source.id, {"publisher": None if source.connector_kind == "gdelt" else name_value(args.publisher),
+                                               "source_kind": "official" if source.connector_kind == "page" else "other" if source.connector_kind == "gdelt" else args.kind,
                                                "permission_url": args.permission_url, "permission_note": args.permission_note.strip(),
                                                "review_status": "approved", "reviewed_at": now_utc()})
                     print("Permission review recorded; scheduling remains opt-in")

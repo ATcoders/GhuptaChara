@@ -27,6 +27,16 @@ def test_desktop_and_mobile_analyst_flow(tmp_path):
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         seed(session)
+        from app.connectors import gdelt_url
+        from app.models import Source
+        from app.collector import collect_source
+        src = Source(name="Discovery fixture", url=gdelt_url("trade"), connector_kind="gdelt",
+                     review_status="approved", permission_url="https://example.org/terms", permission_note="Fixture")
+        session.add(src)
+        session.commit()
+        collect_source(session, src, payload=json.dumps({"articles": [
+            {"title": "India and IMF trade notice", "url": "https://example.org/discovery", "language": "English",
+             "seendate": "20240114T120000Z"}]}).encode())
     engine.dispose()
     with socket.socket() as soc:
         soc.bind(("127.0.0.1", 0))
@@ -70,6 +80,9 @@ def test_desktop_and_mobile_analyst_flow(tmp_path):
             expect(page.locator("#drill-records article")).to_have_count(18)
             page.locator("#drill-close").click()
             expect(page.locator("#drilldown")).not_to_be_visible()
+            expect(page.locator("#discovery-status")).to_have_text("1 discovery leads")
+            expect(page.locator("#discovery-records")).to_contain_text("Publication date unknown")
+            expect(page.locator("#discovery-records")).to_contain_text("International Monetary Fund (organization)")
             expect(page.locator("#sources")).to_contain_text("ReadTimeout")
             expect(page.locator("#sources")).to_contain_text("skipped")
             expect(page.locator("#sources")).to_contain_text("Manual only")
@@ -96,6 +109,13 @@ def test_desktop_and_mobile_analyst_flow(tmp_path):
             page.get_by_role("button", name="Generate brief").click()
             expect(page.locator("#brief-status")).to_contain_text("28 dated articles")
             page.set_viewport_size({"width": 390, "height": 844})
+            page.locator("#discovery-query").fill("unmatched")
+            page.get_by_role("button", name="Search leads").click()
+            expect(page.locator("#discovery-status")).to_have_text("0 discovery leads")
+            page.locator("#discovery-query").fill("IMF")
+            page.get_by_role("button", name="Search leads").click()
+            expect(page.locator("#discovery-status")).to_have_text("1 discovery leads")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.locator("#days").select_option("90")
             page.get_by_role("button", name="Generate brief").click()
             expect(page.locator("#brief-status")).to_contain_text("Report ready")

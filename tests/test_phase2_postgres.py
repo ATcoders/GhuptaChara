@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.brief import build_brief
 from app.db import make_engine
 from app.db_transfer import copy_database
-from app.models import Account, Alert, AlertEvidence, Article, CollectionRun, Source, StoryArticle, Watchlist, SourceGrade
+from app.models import Account, Alert, AlertEvidence, Article, CollectionRun, DiscoveryRecord, Source, StoryArticle, Watchlist, SourceGrade
 from app import auth
 from app.config import settings
 from app.api import get_session
@@ -63,15 +63,24 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path, monkeyp
             s.flush()
             s.add(SourceGrade(source_id=7, grade="F", reason="Legacy source not assessed", analyst_id=account.id,
                               captured_source={"id":7,"name":"Legacy"}))
+            from app.connectors import gdelt_url
+            import json
+            gdelt = Source(name="Discovery", url=gdelt_url("trade"), connector_kind="gdelt",
+                          review_status="approved", permission_url="https://example.org/terms", permission_note="Fixture")
+            s.add(gdelt)
             s.commit()
+            collect_source(s, gdelt, payload=json.dumps({"articles": [{"title": "Trade discovery",
+                          "url": "https://example.org/a", "language": "English", "seendate": "20240101T120000Z"}]}).encode())
         migrate(target_url, "upgrade", "head")
         migrate(target_url, "check")
         counts = copy_database(sqlite, pg)
         assert counts["articles"] == counts["story_articles"] == 13
-        assert counts["sources"] == 7 and counts["collection_runs"] == 1
+        assert counts["sources"] == 8 and counts["collection_runs"] == 2
+        assert counts["discovery_records"] == 1
         assert counts["watchlists"] == counts["alerts"] == 1 and counts["alert_evidence"] == 10
         assert counts["accounts"] == counts["source_grades"] == 1 and counts["audit_events"] > 0
         with Session(pg) as s:
+            assert s.scalar(select(DiscoveryRecord)).canonical_url == "https://example.org/a"
             assert s.get(Article, 42).canonical_url == "https://example.org/a"
             assert s.get(Article, 42).content_sha256 and s.get(Article, 42).first_seen_at
             assert s.get(SourceGrade, 1).grade == "F"

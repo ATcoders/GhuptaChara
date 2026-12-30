@@ -47,6 +47,10 @@ def review_source(source_id: int, data: SourceReview, session: Session = Depends
         if not row.url.startswith("https://"):
             raise HTTPException(422, "Register a final HTTPS feed URL before approving web collection")
     values = {key: value or None for key, value in data.model_dump(exclude={"confirmed"}).items()}
+    if row.connector_kind == "gdelt":
+        values.update(publisher=None, source_kind="other")
+    elif row.connector_kind == "page":
+        values["source_kind"] = "official"
     values["reviewed_at"] = datetime.now(timezone.utc)
     if data.review_status != "approved":
         values.update(schedule_enabled=False, next_run_at=None)
@@ -54,8 +58,8 @@ def review_source(source_id: int, data: SourceReview, session: Session = Depends
     if result.rowcount != 1:
         session.rollback()
         raise HTTPException(409, "Collection running; retry review when finished")
-    record(session, "Source", source_id, "update", {"review_status": data.review_status, "publisher": data.publisher,
-           "source_kind": data.source_kind, "permission_url": data.permission_url, "permission_note": data.permission_note})
+    record(session, "Source", source_id, "update", {"review_status": data.review_status, "publisher": values["publisher"],
+           "source_kind": values["source_kind"], "permission_url": data.permission_url, "permission_note": data.permission_note})
     session.commit()
     return next(x for x in source_health(session)["sources"] if x["id"] == source_id)
 
@@ -82,7 +86,9 @@ def manual_collect(source_id: int, session: Session = Depends(get_session)):
             latest = session.scalar(select(CollectionRun).where(CollectionRun.source_id == source_id)
                                     .order_by(CollectionRun.id.desc()).limit(1))
             return collection_error(latest)
-        return {"status": run.status, "new_articles": run.inserted_count, "found_articles": run.found_count, "skipped_articles": run.skipped_count, "http_status": run.http_status}
+        return {"status": run.status, "new_articles": run.inserted_count if row.connector_kind == "rss" else 0,
+                "new_records": run.inserted_count, "found_articles": run.found_count, "skipped_articles": run.skipped_count,
+                "found_records": run.found_count, "skipped_records": run.skipped_count, "http_status": run.http_status}
     finally:
         collection_lock.release()
 

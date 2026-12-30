@@ -171,7 +171,7 @@ def test_evaluation_metrics_and_mixed_language():
         {"id": "a", "title": "Trade agreement", "labels": ["economy"]},
         {"id": "b", "title": "Trade", "labels": []},
         {"id": "c", "title": "Investment", "labels": ["economy"]},
-    ])
+    ], version="keyword-v2")
     assert report["per_label"]["economy"]["f1"] == 0.5
     assert report["exact_match_accuracy"] == 0.3333
     assert len(report["errors"]) == 2

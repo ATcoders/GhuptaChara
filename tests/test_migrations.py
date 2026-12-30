@@ -26,7 +26,7 @@ def test_upgrade_preserves_original_records(tmp_path):
         assert db.execute("SELECT status, source_id, error_kind FROM collection_runs").fetchone() == ("completed", None, None)
         assert db.execute("SELECT name FROM sources").fetchone() == ("Legacy",)
         assert db.execute("SELECT original_url, analysis_version, tone FROM articles").fetchone() == (
-            None, "keyword-v2", "no_signal")
+            None, "keyword-v3", "no_signal")
         assert db.execute("SELECT skipped_count FROM collection_runs").fetchone() == (None,)
     alembic("check")
 

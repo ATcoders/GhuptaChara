@@ -46,7 +46,7 @@ def test_100k_legacy_upgrade_and_complete_brief(tmp_path):
     with sqlite3.connect(copy) as db:
         assert db.execute("SELECT count(*) FROM articles").fetchone()[0] == 100001
         assert db.execute("SELECT title,canonical_url,original_url,analysis_version FROM articles WHERE id=1").fetchone() == (
-            titles[0], "https://s1.example/0", None, "keyword-v2")
+            titles[0], "https://s1.example/0", None, "keyword-v3")
         assert db.execute("SELECT published_at FROM articles WHERE id=100001").fetchone()[0] is None
         assert db.execute("SELECT skipped_count FROM collection_runs WHERE id=1").fetchone()[0] is None
     with sqlite3.connect(legacy) as db:

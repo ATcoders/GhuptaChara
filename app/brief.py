@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from urllib.parse import urlsplit
 from app.aggregate import aggregate, links, scope_filters
 from app.intelligence import ANALYSIS_VERSION
-from app.models import Article, CollectionRun, Source
+from app.coverage import entity_kind
+from app.models import Article, CollectionRun, DiscoveryRecord, Source
 from app.narratives import headline_coverage_groups
 
 MIN_MATCHED_ARTICLES = 10
@@ -25,6 +26,8 @@ def article_record(row: Article) -> dict:
         "source_domain": urlsplit(row.canonical_url).hostname or "", "excerpt": row.summary or "",
         "publisher": row.source.publisher, "source_kind": row.source.source_kind,
         "source_review_status": row.source.review_status, "mentions": sorted(x.value for x in row.mention_links),
+        "entities": [{"name": x.value, "kind": entity_kind(x.value)} for x in sorted(row.mention_links, key=lambda x: x.value)],
+        "connector_kind": row.source.connector_kind,
         "published_at": utc_stamp(row.published_at).isoformat() if row.published_at else None,
         "collected_at": utc_stamp(row.collected_at).isoformat(),
         "first_seen_at": utc_stamp(row.first_seen_at).isoformat() if row.first_seen_at else None,
@@ -129,7 +132,11 @@ def source_health(session: Session) -> dict:
         success = session.scalar(base.where(CollectionRun.status == "completed").order_by(CollectionRun.id.desc()).limit(1))
         count, dated = session.execute(select(func.count(Article.id), func.count(Article.published_at))
                                        .where(Article.source_id == src.id)).one()
+        discoveries, last_discovery = session.execute(select(func.count(DiscoveryRecord.id), func.max(DiscoveryRecord.collected_at))
+                                                        .where(DiscoveryRecord.source_id == src.id)).one()
         last_new = session.scalar(select(func.max(Article.collected_at)).where(Article.source_id == src.id))
+        if src.connector_kind != "rss":
+            last_new = last_discovery
         first_success = session.scalar(select(func.min(CollectionRun.finished_at)).where(
             CollectionRun.source_id == src.id, CollectionRun.status == "completed"))
         stalled_from = last_new or first_success
@@ -137,16 +144,16 @@ def source_health(session: Session) -> dict:
         if src.failure_count >= 3:
             flags.append("repeated_failures")
         if stalled_from and now - utc_stamp(stalled_from) >= timedelta(seconds=max(86400, 3 * src.interval_seconds)):
-            flags.append("no_new_articles")
+            flags.append("no_new_articles" if src.connector_kind == "rss" else "no_new_discoveries")
         if latest and ((latest.status == "running" and now - utc_stamp(latest.started_at) >= timedelta(seconds=LEASE_SECONDS))
                        or latest.error_kind == "WorkerCrash"):
             flags.append("stale_run" if latest.status == "running" else "crash_recovered")
         output.append({
             "id": src.id, "name": src.name, "url": src.url, "articles": count,
-            "publisher": src.publisher, "source_kind": src.source_kind,
+            "publisher": src.publisher, "source_kind": src.source_kind, "connector_kind": src.connector_kind,
             "review_status": src.review_status, "permission_url": src.permission_url,
             "permission_note": src.permission_note, "reviewed_at": utc_stamp(src.reviewed_at).isoformat() if src.reviewed_at else None,
-            "dated_articles": dated, "status": latest.status if latest else "not_collected",
+            "dated_articles": dated, "discovery_records": discoveries, "status": latest.status if latest else "not_collected",
             "last_attempt": utc_stamp(latest.started_at).isoformat() if latest else None,
             "last_success": utc_stamp(success.finished_at).isoformat() if success and success.finished_at else None,
             "last_new_articles": latest.inserted_count if latest else None,
@@ -159,6 +166,8 @@ def source_health(session: Session) -> dict:
             "failure_count": src.failure_count, "health_flags": flags,
             "last_new_at": utc_stamp(last_new).isoformat() if last_new else None,
             "last_run_id": latest.id if latest else None,
+            "last_page_fingerprint": latest.page_fingerprint if latest else None,
+            "last_page_changed": latest.page_changed if latest else None,
             "last_http_status": latest.http_status if latest else None,
             "last_trigger": latest.trigger if latest else None,
         })

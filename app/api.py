@@ -9,11 +9,13 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.brief import article_record, build_brief, search_predicate, source_health
+from app.brief import article_record, build_brief, search_predicate, source_health, utc_stamp
 from app.db import SessionLocal
+from app.intelligence import analyze, ANALYSIS_VERSION
+from app.coverage import mentions, entity_kind
 from collections import Counter
 from app.aggregate import detail_filters, records, scope_filters
-from app.models import Article
+from app.models import Article, DiscoveryRecord
 
 router = APIRouter(prefix="/api/v1", tags=["intelligence"])
 
@@ -37,6 +39,34 @@ def articles(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
     return [article_record(x) for x in query_articles(session, limit, offset, q)]
 
 
+@router.get("/discoveries")
+def discoveries(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                source_id: int | None = Query(None, ge=1), q: str = Query("", max_length=200),
+                session: Session = Depends(get_session)):
+    filters = []
+    if source_id is not None:
+        filters.append(DiscoveryRecord.source_id == source_id)
+    if q:
+        filters.append(DiscoveryRecord.title.icontains(q, autoescape=True))
+    total = session.scalar(select(func.count(DiscoveryRecord.id)).where(*filters))
+    rows = session.scalars(select(DiscoveryRecord).options(joinedload(DiscoveryRecord.source)).where(*filters)
+                           .order_by(DiscoveryRecord.collected_at.desc(), DiscoveryRecord.id.desc())
+                           .limit(limit).offset(offset)).all()
+    result = []
+    for row in rows:
+        analysis = analyze(row.title, "", row.canonical_url)
+        result.append({"id": row.id, "title": row.title, "url": row.canonical_url, "original_url": row.original_url,
+                       "source_id": row.source_id, "source_name": row.source.name, "connector_kind": row.source.connector_kind,
+                       "source_review_status": row.source.review_status, "published_at": None,
+                       "discovered_at": utc_stamp(row.discovered_at).isoformat() if row.discovered_at else None,
+                       "collected_at": utc_stamp(row.collected_at).isoformat(), "content_sha256": row.content_sha256,
+                       "analysis_version": ANALYSIS_VERSION, "topics": list(analysis.topics), "tone": analysis.sentiment,
+                       "matched_terms": list(analysis.evidence_terms),
+                       "entities": [{"name": n, "kind": entity_kind(n)} for n in mentions(row.title, "")]})
+    return {"total": total, "limit": limit, "offset": offset, "records": result,
+            "method": "Undated discovery leads, not publication dates or corroboration; excluded from dated briefs and alerts."}
+
+
 @router.get("/overview")
 def overview(limit: int = Query(200, ge=1, le=1000), session: Session = Depends(get_session)):
     rows = query_articles(session, limit, 0)
@@ -44,7 +74,7 @@ def overview(limit: int = Query(200, ge=1, le=1000), session: Session = Depends(
     return {"article_count": len(items), "distinct_source_domains": len({x["source_domain"] for x in items}),
             "topic_counts": dict(sorted(Counter(t for x in items for t in x["topics"]).items())),
             "article_tone_counts": dict(sorted(Counter(x["tone"] for x in items).items())),
-            "method": "transparent keyword baseline; tone is matched language, not public opinion or stance",
+            "method": "versioned contextual keyword analysis; tone is matched language, not public opinion or stance",
             "evidence": items, "sample_limit": limit}
 
 
