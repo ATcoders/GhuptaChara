@@ -222,3 +222,94 @@ def test_monitor_desktop_and_mobile(tmp_path):
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_named_workflow_desktop_review_mobile_release(tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+    from test_phase4 import seed, PASSWORD
+    db_url=f"sqlite:///{tmp_path/'workflow-browser.db'}"
+    engine=make_engine(db_url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        _, articles, sources=seed(s)
+    engine.dispose()
+    with socket.socket() as soc:
+        soc.bind(("127.0.0.1",0))
+        port=soc.getsockname()[1]
+    url=f"http://127.0.0.1:{port}"
+    env={**os.environ,"GC_DATABASE_URL":db_url,"GC_AUTH_MODE":"accounts","GC_ACCESS_TOKEN":"","GC_PRODUCTION":"true"}
+    server=subprocess.Popen([sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(port)],
+                            env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                if httpx.get(url+"/health",timeout=.5,trust_env=False).status_code==200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(.1)
+        else:
+            pytest.fail("Named-account server did not start")
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get("GC_CHROMIUM_PATH"),headless=True)
+            analyst=browser.new_context(viewport={"width":1366,"height":900},
+                  http_credentials={"username":"analyst1","password":PASSWORD})
+            page=analyst.new_page()
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto(url+"/workflow")
+            expect(page.locator("#case-summary")).to_contain_text("Trade dossier")
+            page.get_by_role("button",name="Reliability & credibility").click()
+            page.locator("#source-id").fill(str(sources[0]))
+            page.get_by_role("button",name="Load history").first.click()
+            expect(page.locator("#source-grade-history")).to_contain_text("Pub 0")
+            page.locator("#source-rating").select_option("B")
+            page.locator("#source-reason").fill("Synthetic reliability rationale")
+            page.get_by_role("button",name="Record reliability").click()
+            expect(page.locator("#source-grade-history")).to_contain_text("Grade B")
+            page.get_by_role("button",name="Cases & claims").click()
+            expect(page.locator("#case-summary")).to_contain_text("Trade dossier")
+            page.locator("#statement").fill("Trade report reviewed")
+            page.get_by_role("button",name="Add claim").click()
+            expect(page.locator("#claims-list")).to_contain_text("Trade report reviewed")
+            page.get_by_role("button",name="View history / assess").click()
+            page.locator("#claim-reason").fill("Unconfirmed in fixture")
+            page.get_by_role("button",name="Record assessment").click()
+            expect(page.locator("#claim-history")).to_contain_text("Unconfirmed",ignore_case=True)
+            page.locator("#known").fill("Source records report changes.")
+            page.locator("#known-ids").fill(str(articles[0]))
+            page.locator("#assess").fill("A change is plausible.")
+            page.locator("#assess-ids").fill(",".join(map(str,articles)))
+            page.locator("#missing").fill("Independent verification.")
+            page.get_by_role("button",name="Submit frozen brief").click()
+            expect(page.locator("#report-detail")).to_contain_text("submitted")
+            assert page.get_by_text("Download approved report").count()==0
+            assert errors==[]
+            analyst.close()
+            review=browser.new_context(viewport={"width":390,"height":844},
+                        http_credentials={"username":"reviewer1","password":PASSWORD})
+            page=review.new_page()
+            page.goto(url+"/workflow")
+            page.get_by_role("button",name="Report review & release").click()
+            page.get_by_role("button",name="Inspect frozen brief").click()
+            expect(page.locator("#report-detail")).to_contain_text("Source records report changes.")
+            page.locator("#decision-reason").fill("Synthetic review verified citations.")
+            page.locator("#confirmed").check()
+            page.get_by_role("button",name="Record decision").click()
+            expect(page.get_by_text("Download approved report")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            review.close()
+            viewer=browser.new_context(viewport={"width":390,"height":844}, accept_downloads=True,
+                        http_credentials={"username":"viewer1","password":PASSWORD})
+            page=viewer.new_page()
+            page.goto(url+"/workflow")
+            page.get_by_role("button",name="Inspect frozen brief").click()
+            with page.expect_download() as download:
+                page.get_by_text("Download approved report").click()
+            data=json.loads(Path(download.value.path()).read_text())
+            assert data["status"]=="approved" and data["integrity_matches"]
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            viewer.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

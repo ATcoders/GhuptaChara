@@ -27,6 +27,8 @@ def article_record(row: Article) -> dict:
         "source_review_status": row.source.review_status, "mentions": sorted(x.value for x in row.mention_links),
         "published_at": utc_stamp(row.published_at).isoformat() if row.published_at else None,
         "collected_at": utc_stamp(row.collected_at).isoformat(),
+        "first_seen_at": utc_stamp(row.first_seen_at).isoformat() if row.first_seen_at else None,
+        "content_sha256": row.content_sha256,
         "topics": sorted(x.value for x in row.topic_links), "tone": row.tone,
         "analysis_version": row.analysis_version, "original_url": row.original_url,
         "tone_hits": {"positive": row.positive_hits, "negative": row.negative_hits},

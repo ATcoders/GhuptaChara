@@ -4,7 +4,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      GC_ACCESS_TOKEN: ${GC_ACCESS_TOKEN:?Set a random access token}
+      GC_ACCESS_TOKEN: "${GC_ACCESS_TOKEN:-}"
+      GC_AUTH_MODE: "${GC_AUTH_MODE:-legacy}"
       GC_PRODUCTION: "true"
       GC_PUBLIC_ORIGIN: "${GC_PUBLIC_ORIGIN:-}"
     volumes:

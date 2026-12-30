@@ -109,7 +109,7 @@ def export_csv(limit: int = Query(1000, ge=1, le=5000), q: str = Query("", max_l
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     keys = ["id", "title", "url", "source_id", "source_name", "published_at", "collected_at",
-            "excerpt", "topics", "tone", "matched_terms", "original_url", "analysis_version"]
+            "excerpt", "topics", "tone", "matched_terms", "original_url", "analysis_version", "first_seen_at", "content_sha256"]
     writer.writerow(keys)
 
     def safe(value):

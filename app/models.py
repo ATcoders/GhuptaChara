@@ -52,6 +52,8 @@ class Article(Base):
     summary: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
     original_url: Mapped[str | None] = mapped_column(String(2048))
     matching_key: Mapped[str | None] = mapped_column(String(64), index=True)
     analysis_version: Mapped[str | None] = mapped_column(String(32))
@@ -78,6 +80,7 @@ class ArticleMention(Base):
 
 @event.listens_for(Session, "before_flush")
 def persist_article_analysis(session, _context, _instances):
+    from app.provenance import content_hash
     from app.coverage import mentions
     from app.intelligence import ANALYSIS_VERSION, analyze
     from app.matching import matching_key
@@ -86,6 +89,15 @@ def persist_article_analysis(session, _context, _instances):
         if not isinstance(row, Article):
             continue
         state = inspect(row)
+        is_new = row in session.new
+        if is_new:
+            row.collected_at = row.collected_at or utc_now()
+            row.first_seen_at = row.collected_at
+        elif state.attrs.first_seen_at.history.has_changes() or state.attrs.collected_at.history.has_changes():
+            raise ValueError("Collection and first-seen timestamps cannot be changed")
+        if is_new or any(state.attrs[k].history.has_changes() for k in
+                         ("title", "summary", "canonical_url", "original_url", "published_at")):
+            row.content_sha256 = content_hash(row.title, row.summary, row.canonical_url, row.original_url, row.published_at)
         if row not in session.new and not any(state.attrs[k].history.has_changes()
                                                for k in ("title", "summary", "canonical_url")):
             continue
@@ -241,3 +253,107 @@ class AnalysisState(Base):
     key: Mapped[str] = mapped_column(String(32), primary_key=True)
     revision: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class AuthThrottle(Base):
+    __tablename__ = "auth_throttles"
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    window: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    actor: Mapped[str] = mapped_column(String(100), nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    entity: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    details: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True, nullable=False)
+
+
+class SourceGrade(Base):
+    __tablename__ = "source_grades"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), index=True, nullable=False)
+    grade: Mapped[str] = mapped_column(String(1), nullable=False)
+    captured_source: Mapped[dict] = mapped_column(JSON, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    analyst_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class InformationGrade(Base):
+    __tablename__ = "information_grades"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), index=True, nullable=False)
+    grade: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    analyst_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    captured_article: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class Claim(Base):
+    __tablename__ = "claims"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("research_cases.id"), index=True, nullable=False)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    analyst_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class ClaimAssessment(Base):
+    __tablename__ = "claim_assessments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id"), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[list] = mapped_column(JSON, nullable=False)
+    analyst_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class CaseNote(Base):
+    __tablename__ = "case_notes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("research_cases.id"), index=True, nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    analyst_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class ReportSubmission(Base):
+    __tablename__ = "report_submissions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("research_cases.id"), index=True, nullable=False)
+    submitted_by: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class ReportDecision(Base):
+    __tablename__ = "report_decisions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("report_submissions.id"), unique=True, nullable=False)
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+# Register append-only application audit hooks after the mapped classes exist.
+from app import audit  # noqa: F401

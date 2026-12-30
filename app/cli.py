@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.brief import source_health
+from app.audit import record
 from app.collector import collect_source, validate_public_url, canonical_article_url
 from app.db import SessionLocal
 from app.models import Source, CollectionRun, Article
@@ -28,6 +29,7 @@ def mutate(session, source_id, values):
     if result.rowcount != 1:
         session.rollback()
         raise CollectionUnavailable("Source missing or collection running; retry after it finishes")
+    record(session, "Source", source_id, "update", {key: (value.isoformat() if hasattr(value, "isoformat") else value) for key, value in values.items() if key not in {"etag", "last_modified", "validator_url"}})
     session.commit()
 
 
@@ -65,6 +67,7 @@ def main():
     health.add_argument("--recover", action="store_true", help="Mark expired running jobs as failed")
     args = parser.parse_args()
     with SessionLocal() as session:
+        session.info["actor"] = "trusted-source-cli"
         try:
             if args.command == "add-source":
                 validate_public_url(args.url)
