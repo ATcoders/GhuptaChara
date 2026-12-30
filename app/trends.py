@@ -1,20 +1,6 @@
 """Explainable daily article-volume trends; not population opinion."""
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
-
-def daily_topic_counts(records: list[dict]) -> dict[str, dict[str, int]]:
-    """Each record has timestamp and topics. Count one article per topic per day."""
-    buckets: dict[str, Counter] = defaultdict(Counter)
-    for record in records:
-        timestamp = record["timestamp"]
-        if isinstance(timestamp, str):
-            timestamp = datetime.fromisoformat(timestamp)
-        if timestamp.tzinfo is None:
-            raise ValueError("Timezone-aware timestamps required")
-        day = timestamp.astimezone(timezone.utc).date().isoformat()
-        for topic in set(record["topics"]):
-            buckets[topic][day] += 1
-    return {topic: dict(sorted(counts.items())) for topic, counts in sorted(buckets.items())}
 
 def compare_windows(records: list[dict], as_of: date, window_days: int = 7) -> dict:
     """Compare consecutive nonoverlapping UTC windows with zero-safe rates."""

@@ -47,3 +47,18 @@ See the [method and acceptance gates](docs/ANALYST_METHOD.md) and
 - [ ] Production security audit, multi-user roles, audit logs, retention and load testing.
 
 See [research desk](docs/RESEARCH_DESK.md), [acceptance audit](docs/RESEARCH_QA.md) and issue #17.
+
+## Independent audit plan (new phase numbering, 2026-12-30)
+
+The following supersedes the old development milestones for subsequent work.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Defect remediation and full-corpus evidence-backed reports | Review candidate; local tests passed; real database/live source pilot pending |
+| 2 | Scheduler, conditional feed fetching, source management, worker health | Awaiting approval |
+| 3 | Event stories, watchlists, evidence-threshold alerts | Not started |
+| 4 | Analyst workflow, credibility, audit history, roles and CSRF/rate limits | Not started (baseline research desk retained) |
+| 5 | Hindi/Hinglish, independent model evaluation, permitted connectors | Not started |
+| 6 | Visual evidence explorer, map and graph, image checks | Not started |
+
+See [Phase 1 audit and verification](docs/PHASE1_AUDIT.md).

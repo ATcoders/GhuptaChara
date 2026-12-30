@@ -2,14 +2,17 @@
 import csv
 import io
 from datetime import date, datetime, timedelta, timezone
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.brief import article_record, build_brief, search_predicate, source_health
 from app.db import SessionLocal
-from app.intelligence import analyze, summarize_articles
+from collections import Counter
+from app.aggregate import detail_filters, records, scope_filters
 from app.models import Article
 
 router = APIRouter(prefix="/api/v1", tags=["intelligence"])
@@ -37,10 +40,13 @@ def articles(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
 @router.get("/overview")
 def overview(limit: int = Query(200, ge=1, le=1000), session: Session = Depends(get_session)):
     rows = query_articles(session, limit, 0)
-    items = [analyze(x.title, x.summary or "", x.canonical_url) for x in rows]
-    result = summarize_articles(items)
-    result["sample_limit"] = limit
-    return result
+    items = [article_record(x) for x in rows]
+    return {"article_count": len(items), "distinct_source_domains": len({x["source_domain"] for x in items}),
+            "topic_counts": dict(sorted(Counter(t for x in items for t in x["topics"]).items())),
+            "article_tone_counts": dict(sorted(Counter(x["tone"] for x in items).items())),
+            "method": "transparent keyword baseline; tone is matched language, not public opinion or stance",
+            "evidence": items, "sample_limit": limit}
+
 
 
 def report(session, as_of, days, q, limit):
@@ -55,6 +61,31 @@ def brief(as_of: date | None = None, days: int = Query(7, ge=1, le=90),
           q: str = Query("", max_length=200), limit: int = Query(5000, ge=1, le=5000),
           session: Session = Depends(get_session)):
     return report(session, as_of, days, q, limit)
+
+
+@router.get("/brief/evidence")
+def brief_evidence(as_of: date, days: int = Query(7, ge=1, le=90),
+                   q: str = Query("", max_length=200),
+                   side: Literal["both", "current", "previous", "undated"] = "both",
+                   source_ids: list[int] | None = Query(None),
+                   topic: str | None = Query(None, max_length=64), topic2: str | None = Query(None, max_length=64),
+                   mention: str | None = Query(None, max_length=64), mention2: str | None = Query(None, max_length=64),
+                   tone: Literal["positive", "negative", "mixed", "no_signal"] | None = None,
+                   day: date | None = None, missing_excerpt: bool = False, unknown_publisher: bool = False,
+                   unreviewed: bool = False, unclassified: bool = False, has_mention: bool = False,
+                   limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                   session: Session = Depends(get_session)):
+    try:
+        if day and not date(1970, 1, 1) <= day <= date(2100, 1, 1):
+            raise ValueError("Day outside supported range")
+        filters = detail_filters(scope_filters(as_of, days, q, side), source_ids=source_ids, topic=topic,
+                                 topic2=topic2, mention=mention, mention2=mention2, tone=tone, day=day,
+                                 missing_excerpt=missing_excerpt, unknown_publisher=unknown_publisher,
+                                 unreviewed=unreviewed, unclassified=unclassified, has_mention=has_mention)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    total = session.scalar(select(func.count(Article.id)).where(*filters))
+    return {"total": total, "offset": offset, "limit": limit, "articles": records(session, filters, limit, offset)}
 
 
 @router.get("/trends")
@@ -78,7 +109,7 @@ def export_csv(limit: int = Query(1000, ge=1, le=5000), q: str = Query("", max_l
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     keys = ["id", "title", "url", "source_id", "source_name", "published_at", "collected_at",
-            "excerpt", "topics", "tone", "matched_terms"]
+            "excerpt", "topics", "tone", "matched_terms", "original_url", "analysis_version"]
     writer.writerow(keys)
 
     def safe(value):
@@ -90,8 +121,6 @@ def export_csv(limit: int = Query(1000, ge=1, le=5000), q: str = Query("", max_l
 
     for row in rows:
         item = article_record(row)
-        if not any(item["tone_hits"].values()):
-            item["tone"] = "no_signal"
         writer.writerow([safe(item[key]) for key in keys])
     return Response(buffer.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="articles.csv"'})

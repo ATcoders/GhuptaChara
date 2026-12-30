@@ -1,4 +1,4 @@
-# Manual RSS/Atom ingestion
+# Manual RSS/Atom/RDF ingestion
 
 Migrate the database, then configure feeds whose publishers permit the intended use.
 
@@ -14,7 +14,7 @@ Replace the example URL with a real permission-reviewed feed; see
 Use `collect --source-id ID` for one configured feed. The command returns
 a nonzero exit code if any attempted source failed or if no source was found.
 
-The collector validates public HTTP(S) addresses, disables redirects and bounds
+The collector validates public HTTP(S) addresses, follows at most three revalidated redirects and bounds
 XML payloads and item counts. It stores publisher-reported dates in UTC, leaves
 ambiguous dates unknown, converts embedded HTML excerpts to plain text,
 deduplicates URLs after removing common tracking parameters and fragments, and
@@ -27,7 +27,7 @@ unattributed and missing dates remain unknown until a feed provides them.
 - No full-article fetching, scheduling, automatic source enrollment or paid APIs.
 - No bypassing access controls or redirect restrictions; use the final
   permission-reviewed HTTPS feed URL when a redirect occurs.
-- 250 items per feed, max 2 MB; old records not currently in the feed may never
+- 250 parsed entries per feed, max 2 MB; invalid and over-limit entries are counted as skipped (historic counts unknown); old records not currently in the feed may never
   receive a publication timestamp. Historic tracking URL variants aren't merged
   automatically; cross-publisher syndication remains a known limitation.
 - Trusted operator only, isolated network egress, no arbitrary user-provided feed URLs in a public-facing API.
@@ -41,7 +41,11 @@ local/trusted. Use `collect --approved-only` to restrict CLI collection to
 approved feeds; paused feeds are excluded.
 
 The previous DNS preflight-only gap is addressed by connecting to a validated
-numeric address and retaining HTTPS hostname verification. Redirects remain
-refused; uncompressed responses and bounded XML are required. This is not
+numeric address and retaining HTTPS hostname verification. Redirects are capped and revalidated as described in SECURITY.md; uncompressed responses and bounded XML are required. This is not
 a substitute for production egress controls or an independent security review.
 The live publisher network tests remain outstanding.
+
+## Phase 1 collection semantics
+
+A run is committed as running before any download, then updated under the same ID.
+Failures roll back article writes. Valid entries are found, distinct new rows are inserted, and invalid or over-cap entries are skipped; existing duplicates are valid but not new. Legacy skip counts remain unknown. The original feed link is stored separately from the canonical URL for newly collected rows. Scheme/www/single trailing slash variants may match only with the same normalized headline and a shared registered feed or operator-assigned publisher. Query order and path case are preserved; historical duplicates are not deleted.

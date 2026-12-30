@@ -43,12 +43,10 @@ tables and columns, and returns 503 for an unavailable/outdated schema.
 
 The web UI cannot register arbitrary fetch URLs; trusted CLI registration only.
 Public-address validation now pins the checked numeric address for TCP and
-keeps TLS verification against the hostname. No redirects or proxy inheritance.
+keeps TLS verification against the hostname. Up to three revalidated public redirects; no proxy inheritance or HTTPS downgrade.
 The collector requests uncompressed XML and rejects compressed responses,
 limits bytes and attempts, and records HTTP failures. Feed availability and
-coverage are not verified by a permission review. DNS resolution/TLS/header
-timeouts, network ACLs, declared publisher limits and deployment hardening
-still need operational review. Actual publisher payloads cannot be tested in
+coverage are not verified by a permission review. The total download deadline covers DNS, TLS, headers and body. Network ACLs, declared publisher limits and deployment hardening still need operational review. Actual publisher payloads cannot be tested in
 this restricted environment.
 
 ## Analytics
@@ -83,7 +81,7 @@ this restricted environment.
    judgments, not automated confidence scores. Changing a reviewed draft
    returns it to draft status.
 4. Freeze a reviewed report. At least one captured article and all fields
-   are required; an over-limit coverage brief must be narrowed before review.
+   are required. Brief counts cover the entire matching stored corpus; linked record queries may change after freezing, while the captured evidence and computed report payload remain unchanged.
    The system records a warning when no challenging evidence is marked.
    Attached evidence may be outside the date-window scope, and is labeled
    separately from the computed coverage report.

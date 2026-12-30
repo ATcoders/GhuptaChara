@@ -27,6 +27,7 @@ matched-source comparisons, evidence-linked briefs, related-headline review,
 search/pagination, CSV and JSON exports, single-operator authentication.
 Research dossiers, evidence matrices, frozen reviews, publisher-balanced analytics,
 coverage diagnostics and geographic/institutional mention exploration are available.
+Phase 1 audit fixes (v0.3): stored/versioned analysis, full-window aggregation, evidence drill-down, collection integrity, RDF and source skip diagnostics. See [Phase 1 audit](docs/PHASE1_AUDIT.md).
 See [research desk](docs/RESEARCH_DESK.md) and [increment audit](docs/RESEARCH_QA.md).
 See [setup](SETUP.md), [analyst method](docs/ANALYST_METHOD.md),
 [source onboarding](docs/SOURCE_CATALOG.md) and [audit results](docs/QA_AUDIT.md).

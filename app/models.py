@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import event, inspect, JSON, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Session, Mapped, mapped_column, relationship
 from app.db import Base
 
 def utc_now() -> datetime:
@@ -29,7 +29,54 @@ class Article(Base):
     summary: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    original_url: Mapped[str | None] = mapped_column(String(2048))
+    matching_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    analysis_version: Mapped[str | None] = mapped_column(String(32))
+    tone: Mapped[str | None] = mapped_column(String(16))
+    positive_hits: Mapped[int | None] = mapped_column(Integer)
+    negative_hits: Mapped[int | None] = mapped_column(Integer)
+    matched_terms: Mapped[list | None] = mapped_column(JSON)
     source: Mapped[Source] = relationship(back_populates="articles")
+    topic_links: Mapped[list["ArticleTopic"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+    mention_links: Mapped[list["ArticleMention"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+
+class ArticleTopic(Base):
+    __tablename__ = "article_topics"
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    value: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+
+
+class ArticleMention(Base):
+    __tablename__ = "article_mentions"
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    value: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+
+
+@event.listens_for(Session, "before_flush")
+def persist_article_analysis(session, _context, _instances):
+    from app.coverage import mentions
+    from app.intelligence import ANALYSIS_VERSION, analyze
+    from app.matching import matching_key
+
+    for row in session.new.union(session.dirty):
+        if not isinstance(row, Article):
+            continue
+        state = inspect(row)
+        if row not in session.new and not any(state.attrs[k].history.has_changes()
+                                               for k in ("title", "summary", "canonical_url")):
+            continue
+        analysis = analyze(row.title, row.summary or "", row.canonical_url)
+        row.matching_key = matching_key(row.canonical_url, row.title)
+        row.analysis_version = ANALYSIS_VERSION
+        row.tone = analysis.sentiment
+        row.positive_hits, row.negative_hits = analysis.positive_hits, analysis.negative_hits
+        row.matched_terms = list(analysis.evidence_terms)
+        for name, cls, values in (("topic_links", ArticleTopic, analysis.topics),
+                                  ("mention_links", ArticleMention, mentions(row.title, row.summary or ""))):
+            old = {link.value: link for link in getattr(row, name)}
+            setattr(row, name, [old[v] if v in old else cls(value=v) for v in values])
+
 
 class CollectionRun(Base):
     __tablename__ = "collection_runs"
@@ -42,6 +89,7 @@ class CollectionRun(Base):
     found_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     inserted_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    skipped_count: Mapped[int | None] = mapped_column(Integer)
 
 
 class ResearchCase(Base):

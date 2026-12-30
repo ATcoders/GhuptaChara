@@ -69,7 +69,7 @@ def manual_collect(source_id: int, session: Session = Depends(get_session)):
             latest = session.scalar(select(CollectionRun).where(CollectionRun.source_id == source_id)
                                     .order_by(CollectionRun.id.desc()).limit(1))
             return collection_error(latest)
-        return {"status": run.status, "new_articles": run.inserted_count, "found_articles": run.found_count}
+        return {"status": run.status, "new_articles": run.inserted_count, "found_articles": run.found_count, "skipped_articles": run.skipped_count}
     finally:
         collection_lock.release()
 

@@ -47,7 +47,7 @@ def main():
             for source in sources:
                 try:
                     run = collect_source(session, source)
-                    print(f"{source.name}: {run.inserted_count}/{run.found_count} new articles")
+                    print(f"{source.name}: {run.inserted_count}/{run.found_count} new articles; {run.skipped_count} skipped")
                 except Exception as exc:
                     print(f"{source.name}: FAILED ({type(exc).__name__})")
                     failed = True
