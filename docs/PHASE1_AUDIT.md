@@ -1,7 +1,7 @@
 # Phase 1 verification — v0.3 candidate (30 December 2026)
 
 Reviewed against the user-supplied audit of 059f7c5, implemented on the later
-private main base c4d9ce016630011c27126a4703a6f6521d809704.
+main base c4d9ce016630011c27126a4703a6f6521d809704.
 This phase is a deterministic English-language public-news analyst pilot,
 not an operational intelligence-agency accreditation or field-accuracy claim.
 
