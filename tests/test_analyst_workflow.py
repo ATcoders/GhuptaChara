@@ -128,8 +128,8 @@ def test_known_window_and_source_mix(db):
 def test_suppression_empty_search_and_sparse(db):
     with Session(db) as session:
         limited = build_brief(session, AS_OF, limit=5)
-        assert limited["truncated"] is True and limited["topics"] == {}
-        assert limited["current_total"] is None
+        assert limited["truncated"] is False and limited["topics"]["economy"]["current"] == 16
+        assert limited["current_total"] == 18 and len(limited["evidence"]) == 5
         empty = build_brief(session, AS_OF, q="no-such-topic")
         assert empty["status"] == "no_data" and empty["current_total"] == 0
         sparse = build_brief(session, AS_OF, q="copper")

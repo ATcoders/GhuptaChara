@@ -70,6 +70,7 @@ def test_fetch_feed_http_contract(monkeypatch):
     monkeypatch.setattr(collector, "resolve_public_url", lambda url: (urlsplit(url), "example.org", 443, [ipaddress.ip_address("93.184.216.34")]))
     monkeypatch.setattr(collector, "pinned_connection", lambda *args: Conn())
     assert collector.fetch_feed("https://example.org/rss") == payload
+    # A redirect lacking Location is still a malformed HTTP response.
     status = 302
     with pytest.raises(collector.FeedHTTPError) as error:
         collector.fetch_feed("https://example.org/rss")

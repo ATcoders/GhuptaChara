@@ -176,8 +176,6 @@ def freeze_review(case_id: int, session: Session = Depends(get_session)):
     if not detail["evidence"]:
         raise HTTPException(422, "Capture at least one article before review")
     brief = build_brief(session, row.as_of, row.days, row.query)
-    if brief["truncated"]:
-        raise HTTPException(422, "Narrow the case's coverage query or dates before reviewing an over-limit brief")
     notes = ["Confidence and evidence classification are analyst judgments, not computed probabilities or verified facts.",
              "Publisher excerpts may omit context. Verify original reports and their independence before relying on findings."]
     assessments = {e["assessment"] for e in detail["evidence"]}

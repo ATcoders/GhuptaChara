@@ -14,3 +14,17 @@ python -m uvicorn app.main:app --reload --port 8000
 Visit http://localhost:8000/dashboard for the analyst workspace. See [ingestion](docs/INGESTION.md) to register and collect permission-reviewed feeds.
 Set GC_DATABASE_URL in .env to override SQLite location. Do not commit credentials.
 For an existing database, back it up before running the migration. No paid APIs are needed. See [research desk and source collection](docs/RESEARCH_DESK.md). For browser tests, install Playwright plus Chromium and set GC_BROWSER_TEST=1; see the audit report.
+
+## Phase 1 upgrade (existing database)
+
+Stop the application and collector, back up the SQLite database, and test the migration against a separate copy first. Preserve the old installation until verified.
+
+```bash
+python -m pip install -e ".[dev]"
+python -m alembic upgrade head
+python -m alembic check
+python -m pytest -q
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000/dashboard. Migration 0004 backfills topic, tone and lexical mentions; it does not infer legacy original URLs or skipped counts. For the opt-in 100k synthetic benchmark: Linux/macOS `GC_SCALE_TEST=1 python -m pytest -q -s tests/test_phase1_scale.py`; Windows CMD `set GC_SCALE_TEST=1` then `python -m pytest -q -s tests/test_phase1_scale.py`. See docs/PHASE1_AUDIT.md.

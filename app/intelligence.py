@@ -10,17 +10,18 @@ TOPICS = {
     "geopolitics": {"diplomacy", "diplomatic", "sanctions", "sanction", "treaty", "treaties",
                     "border", "borders", "summit", "embassy", "foreign policy", "ceasefire", "alliance"},
     "security": {"security", "conflict", "military", "missile", "missiles", "defense", "defence",
-                 "attack", "attacks", "ceasefire", "war", "armed forces", "peacekeeping"},
-    "economy": {"inflation", "trade", "tariff", "tariffs", "economy", "economic", "exports", "imports",
+                 "attack", "attacks", "cyberattack", "cyberattacks", "ceasefire", "war", "armed forces", "peacekeeping"},
+    "economy": {"inflation", "trade", "tariff", "tariffs", "economy", "economic", "export", "exports", "import", "imports",
                 "supply chain", "shipping", "recession"},
     "technology": {"technology", "artificial intelligence", "semiconductor", "semiconductors",
-                   "cyber", "computer chip", "chip shortage", "chip production", "chip exports", "cybersecurity", "data center", "data centers"},
-    "climate": {"climate", "emissions", "flood", "flooding", "drought", "renewable", "warming", "pollution"},
+                   "cyber", "cyberattack", "cyberattacks", "cyber attack", "cyber attacks", "computer chip", "chip shortage", "chip production", "chip exports", "cybersecurity", "data center", "data centers", "data centre", "data centres"},
+    "climate": {"climate", "emissions", "flood", "floods", "flooding", "drought", "droughts", "renewable", "warming", "pollution"},
     "energy": {"oil", "natural gas", "energy", "opec", "electricity", "lng", "gas demand"},
     "humanitarian": {"humanitarian", "refugee", "refugees", "displacement", "food aid", "famine", "emergency shelter", "emergency shelters", "drought relief"},
 }
+ANALYSIS_VERSION = "keyword-v2"
 POSITIVE = {"agreement", "peace", "growth", "improve", "recovery", "cooperation", "success"}
-NEGATIVE = {"war", "attack", "crisis", "decline", "threat", "violence", "disaster"}
+NEGATIVE = {"war", "attack", "attacks", "cyberattack", "cyberattacks", "crisis", "decline", "threat", "violence", "disaster"}
 
 @dataclass(frozen=True)
 class Analysis:
@@ -37,16 +38,39 @@ def analyze(title: str, summary: str, source_url: str) -> Analysis:
     """A transparent keyword baseline, not a trained sentiment or fact-checking model."""
     if urlsplit(source_url).scheme not in {"http", "https"} or not urlsplit(source_url).hostname:
         raise ValueError("Valid source URL required")
-    token_lists = [re.findall(r"[a-z]+", text.lower()) for text in (title, summary)]
-    words = {word for tokens in token_lists for word in tokens}
-    phrases = {" ".join(tokens[i:i + 2]) for tokens in token_lists for i in range(len(tokens) - 1)}
-    matches = {topic: (words | phrases) & terms for topic, terms in TOPICS.items()}
-    if "security deposit" in phrases and matches["security"] == {"security"}:
-        matches["security"].clear()
+    # Match within clauses, suppress specific ambiguous phrases at their own
+    # positions (not all occurrences of a term elsewhere in the article).
+    matches = {topic: set() for topic in TOPICS}
+    positive, negative = set(), set()
+    exclusions = {"heart attack", "heart attacks", "panic attack", "panic attacks",
+                  "security deposit", "security deposits", "potato chips", "potato chip"}
+    negators = {"no", "not", "never", "without", "neither", "denied", "failed"}
+    for text in (title, summary):
+        for clause in re.split(r"[.!?;,:]|\b(?:but|however|yet)\b", text.lower()):
+            tokens = re.findall(r"[a-z]+", clause)
+            blocked = set()
+            for i in range(len(tokens) - 1):
+                if " ".join(tokens[i:i + 2]) in exclusions:
+                    blocked.update((i, i + 1))
+            for i, word in enumerate(tokens):
+                if i in blocked:
+                    continue
+                for n in (1, 2, 3):
+                    if i + n > len(tokens) or any(j in blocked for j in range(i, i + n)):
+                        continue
+                    term = " ".join(tokens[i:i + n])
+                    for topic, terms in TOPICS.items():
+                        if term in terms:
+                            matches[topic].add(term)
+                if not negators.intersection(tokens[max(0, i - 3):i]):
+                    if word in POSITIVE:
+                        positive.add(word)
+                    if word in NEGATIVE:
+                        negative.add(word)
     topics = tuple(sorted(topic for topic, found in matches.items() if found))
-    pos, neg = len(words & POSITIVE), len(words & NEGATIVE)
-    sentiment = "mixed" if pos and neg else "positive" if pos else "negative" if neg else "neutral"
-    evidence = tuple(sorted(set().union(*matches.values(), words & POSITIVE, words & NEGATIVE)))
+    pos, neg = len(positive), len(negative)
+    sentiment = "mixed" if pos and neg else "positive" if pos else "negative" if neg else "no_signal"
+    evidence = tuple(sorted(set().union(*matches.values(), positive, negative)))
     return Analysis(title, source_url, urlsplit(source_url).hostname or "", topics, sentiment, pos, neg, evidence)
 
 def summarize_articles(items: list[Analysis]) -> dict:

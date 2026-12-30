@@ -7,12 +7,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.api import get_session, router
-from app.models import Article, CollectionRun, ResearchCase, ResearchEvidence, ResearchSnapshot, Source
+from app.models import Article, ArticleMention, ArticleTopic, CollectionRun, ResearchCase, ResearchEvidence, ResearchSnapshot, Source
 from app.research import router as research_router
 from app.source_admin import router as source_admin_router
 from app.config import settings
 
-app = FastAPI(title=settings.app_name, version="0.2.0")
+app = FastAPI(title=settings.app_name, version="0.3.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
@@ -21,7 +21,7 @@ def health() -> dict[str, str]:
 @app.get("/ready")
 def readiness(session=Depends(get_session)):
     try:
-        for model in (Source, Article, CollectionRun, ResearchCase, ResearchEvidence, ResearchSnapshot):
+        for model in (Source, Article, ArticleTopic, ArticleMention, CollectionRun, ResearchCase, ResearchEvidence, ResearchSnapshot):
             session.execute(select(model).limit(0))
     except SQLAlchemyError:
         return JSONResponse({"status": "not_ready", "detail": "Database unavailable or schema outdated; run migrations."}, status_code=503)
