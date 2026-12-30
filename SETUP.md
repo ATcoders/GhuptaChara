@@ -36,7 +36,7 @@ Manual mode is unchanged. Upgrade to the current migration head, record permissi
 ## Behind an HTTPS reverse proxy
 
 Set GC_PUBLIC_ORIGIN in .env to your exact external HTTPS origin
-(e.g. https://intelligence.example), alongside your strong GC_ACCESS_TOKEN.
+(e.g. https://intelligence.example), alongside your strong GC_ACCESS_TOKEN in legacy mode, or named accounts in account mode.
 Restart the application (recreate the app service for Compose).
 Do not use the internal HTTP URL or a wildcard. The write guard continues to
 enforce authentication and CSRF. See docs/SECURITY.md.
@@ -44,3 +44,7 @@ enforce authentication and CSRF. See docs/SECURITY.md.
 ## Phase 3: monitoring desk
 
 Follow [Phase 3 setup](docs/PHASE3_MONITOR.md) for additive migration 0006, watchlist CLI, story analysis and the alert inbox. After manual collection run `python -m app.monitor run --drain`, then visit http://127.0.0.1:8000/monitor.
+
+## Phase 4: named accounts and approval workflow
+
+Upgrade to migration 0007, create analyst and reviewer accounts with `python -m app.accounts add USER --role ROLE`, set `GC_AUTH_MODE=accounts` in .env and use http://127.0.0.1:8000/workflow. See [Phase 4 setup](docs/PHASE4_WORKFLOW.md) for all commands and role/approval rules.

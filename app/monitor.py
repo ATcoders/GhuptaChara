@@ -107,6 +107,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         with SessionLocal() as session:
+            session.info["actor"] = "trusted-monitor-cli"
             if args.command == "run":
                 while True:
                     result = run_analysis(session, batch_size=args.batch_size, max_watchlists=args.max_watchlists)

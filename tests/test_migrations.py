@@ -62,24 +62,20 @@ def test_phase3_upgrade_preserves_previous_data(tmp_path):
     import shutil
     from sqlalchemy.orm import Session
     from app.db import make_engine
-    from app.models import Article, Source, ResearchCase
+    from app.models import Article, ResearchCase
     from app.monitor import run_analysis
-    from datetime import date
     path = tmp_path / "phase2.db"
     env = {**os.environ, "GC_DATABASE_URL": f"sqlite:///{path}"}
     def migrate(*args):
         subprocess.run([sys.executable, "-m", "alembic", *args], env=env, check=True, capture_output=True, text=True)
     migrate("upgrade", "0005")
-    engine = make_engine(env["GC_DATABASE_URL"])
-    with Session(engine) as s:
-        src = Source(name="Legacy", url="https://example.org/rss")
-        s.add(src)
-        s.flush()
-        s.add(Article(source_id=src.id, title="Trade agreement", canonical_url="https://example.org/old"))
-        s.add(ResearchCase(title="Legacy case", question="Question", hypothesis="Hypothesis",
-                           query="trade", as_of=date(2024, 1, 1), days=7))
-        s.commit()
-    engine.dispose()
+    # Use the actual historical schema rather than current ORM mappings/hooks.
+    with sqlite3.connect(path) as con:
+        con.execute("INSERT INTO sources(id,name,url) VALUES(1,'Legacy','https://example.org/rss')")
+        con.execute("""INSERT INTO articles(id,source_id,title,canonical_url,collected_at,analysis_version,tone,positive_hits,negative_hits,matched_terms)
+                    VALUES(1,1,'Trade agreement','https://example.org/old','2024-01-01 00:00:00','keyword-v2','no_signal',0,0,'[]')""")
+        con.execute("""INSERT INTO research_cases(id,title,question,hypothesis,query,as_of,days,judgment,confidence,rationale,gaps,status,created_at,updated_at)
+                       VALUES(1,'Legacy case','Question','Hypothesis','trade','2024-01-01',7,'','unassessed','','','draft','2024-01-01 00:00:00','2024-01-01 00:00:00')""")
     copied = tmp_path / "phase3-copy.db"
     shutil.copy2(path, copied)
     env["GC_DATABASE_URL"] = f"sqlite:///{copied}"
@@ -94,3 +90,37 @@ def test_phase3_upgrade_preserves_previous_data(tmp_path):
     with sqlite3.connect(path) as con:
         assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0005"
         assert not con.execute("SELECT name FROM sqlite_master WHERE name='stories'").fetchone()
+
+
+def test_phase4_upgrade_preserves_phase3_watchlist_and_provenance(tmp_path):
+    import shutil
+    from sqlalchemy.orm import Session
+    from app.db import make_engine
+    from app.models import Article, Watchlist, AuditEvent
+    from app.provenance import content_hash
+    path = tmp_path / "phase3.db"
+    env = {**os.environ, "GC_DATABASE_URL": f"sqlite:///{path}"}
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], env=env, check=True, capture_output=True, text=True)
+    migrate("upgrade", "0006")
+    with sqlite3.connect(path) as con:
+        con.execute("INSERT INTO sources(id,name,url) VALUES(1,'Legacy','https://example.org/rss')")
+        con.execute("""INSERT INTO articles(id,source_id,title,summary,canonical_url,collected_at,original_url)
+                       VALUES(1,1,'Undated','Captured excerpt','https://example.org/old','2024-01-01 00:00:00','https://example.org/old?ref=x')""")
+        con.execute("""INSERT INTO watchlists(id,name,rules,revision,created_at,updated_at)
+                       VALUES(1,'Legacy watch','{"topics":["economy"]}',1,'2024-01-01 00:00:00','2024-01-01 00:00:00')""")
+    copied=tmp_path/"phase4-copy.db"
+    shutil.copy2(path,copied)
+    env["GC_DATABASE_URL"]=f"sqlite:///{copied}"
+    migrate("upgrade","head")
+    migrate("check")
+    engine=make_engine(env["GC_DATABASE_URL"])
+    with Session(engine) as s:
+        a=s.get(Article,1)
+        assert a.first_seen_at==a.collected_at and a.published_at is None
+        assert a.content_sha256==content_hash(a.title,a.summary,a.canonical_url,a.original_url,None)
+        assert s.get(Watchlist,1).name=="Legacy watch"
+        assert not s.query(AuditEvent).count()  # no invented historical audit actor/events
+    engine.dispose()
+    with sqlite3.connect(path) as con:
+        assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0]=="0006"

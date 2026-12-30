@@ -8,12 +8,17 @@ from threading import Barrier
 
 import pytest
 from sqlalchemy import inspect, select, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.brief import build_brief
 from app.db import make_engine
 from app.db_transfer import copy_database
-from app.models import Alert, AlertEvidence, Article, CollectionRun, Source, StoryArticle, Watchlist
+from app.models import Account, Alert, AlertEvidence, Article, CollectionRun, Source, StoryArticle, Watchlist, SourceGrade
+from app import auth
+from app.config import settings
+from app.api import get_session
+from app.main import app
+from test_phase4 import seed as seed_workflow, client as workflow_client, post as workflow_post, submission as submission_input, PASSWORD
 from app.monitor import run_analysis
 from app.watchlists import Rules
 from test_phase3 import NOW, seed_burst
@@ -29,7 +34,7 @@ def migrate(url, *args):
                    env={**os.environ, "GC_DATABASE_URL": url}, check=True, capture_output=True, text=True)
 
 
-def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path):
+def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path, monkeypatch):
     target_url = os.environ["GC_TEST_POSTGRES_URL"]
     sqlite_url = f"sqlite:///{tmp_path / 'legacy-copy.db'}"
     pg = make_engine(target_url)
@@ -53,14 +58,23 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path):
         with Session(sqlite) as s:
             seed_burst(s)
             assert run_analysis(s, now=NOW)["alerts_created"] == 1
+            account = Account(username="transfer-admin", role="admin", password_hash=auth.password_hash(PASSWORD))
+            s.add(account)
+            s.flush()
+            s.add(SourceGrade(source_id=7, grade="F", reason="Legacy source not assessed", analyst_id=account.id,
+                              captured_source={"id":7,"name":"Legacy"}))
+            s.commit()
         migrate(target_url, "upgrade", "head")
         migrate(target_url, "check")
         counts = copy_database(sqlite, pg)
         assert counts["articles"] == counts["story_articles"] == 13
         assert counts["sources"] == 7 and counts["collection_runs"] == 1
         assert counts["watchlists"] == counts["alerts"] == 1 and counts["alert_evidence"] == 10
+        assert counts["accounts"] == counts["source_grades"] == 1 and counts["audit_events"] > 0
         with Session(pg) as s:
             assert s.get(Article, 42).canonical_url == "https://example.org/a"
+            assert s.get(Article, 42).content_sha256 and s.get(Article, 42).first_seen_at
+            assert s.get(SourceGrade, 1).grade == "F"
             assert s.get(Source, 7).enabled and not s.get(Source, 7).schedule_enabled
             report = build_brief(s, date(2024, 1, 1), 1)
             assert report["current_total"] == 1 and report["topics"]["economy"]["current"] == 1
@@ -130,6 +144,33 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path):
             assert sum(x.result(timeout=15) for x in pending) == 1
         with pytest.raises(ValueError, match="empty"):
             copy_database(sqlite, pg)
+        # Real named-account authorization and release, plus shared PostgreSQL throttle.
+        with Session(pg) as s:
+            case_id, article_ids, _ = seed_workflow(s)
+        factory = sessionmaker(pg, expire_on_commit=False)
+        monkeypatch.setattr(auth, "SessionLocal", factory)
+        monkeypatch.setattr(settings, "auth_mode", "accounts")
+        def override():
+            with factory() as session:
+                yield session
+        app.dependency_overrides[get_session] = override
+        try:
+            with workflow_client("analyst1") as client:
+                report = workflow_post(client, f"/cases/{case_id}/submissions", submission_input(article_ids))
+            with workflow_client("reviewer1") as client:
+                workflow_post(client, f"/submissions/{report['id']}/decision",
+                              {"status":"approved","sha256":report["sha256"],"reason":"Reviewed fixture","confirmed":True})
+            with workflow_client("viewer1") as client:
+                assert client.get(f"/api/v1/workflow/submissions/{report['id']}/release").status_code == 200
+        finally:
+            app.dependency_overrides.pop(get_session, None)
+        monkeypatch.setattr(auth, "ATTEMPTS", 3)
+        def attempt():
+            with Session(pg) as s:
+                return auth.reserve(s, ["pg-peer", "pg-account"], 1)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            assert sum(pool.map(lambda _: attempt(), range(8))) == 3
+
     finally:
         sqlite.dispose()
         pg.dispose()

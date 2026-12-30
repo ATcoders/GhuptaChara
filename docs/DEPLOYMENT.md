@@ -9,3 +9,5 @@ Run docker compose exec app python -m app.cli add-source NAME URL for a permitte
 The data volume persists SQLite. Back up using SQLite's online backup mechanism; test restoration before production. Single instance only. Network egress controls and independent security review are required for commercial hosting.
 
 No live hosting provider is configured by this change.
+
+For named-account mode and second-person approval, follow [Phase 4 PostgreSQL/Compose setup](PHASE4_WORKFLOW.md). GC_AUTH_MODE=accounts disables the legacy shared token.

@@ -4,10 +4,10 @@ from hashlib import sha256
 import json
 from typing import Literal, Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, load_only
 
@@ -51,6 +51,15 @@ def lookup(session, cls, key):
     if row is None:
         raise HTTPException(404, "Record not found")
     return row
+
+
+def locked_case(session, id):
+    # Serialize dossier/evidence mutations on the case row across workers.
+    result = session.execute(update(ResearchCase).where(ResearchCase.id == id)
+                             .values(updated_at=ResearchCase.updated_at))
+    if result.rowcount != 1:
+        raise HTTPException(404, "Record not found")
+    return lookup(session, ResearchCase, id)
 
 
 def checked_case(data: CaseInput):
@@ -121,7 +130,7 @@ def get_case(case_id: int, session: Session = Depends(get_session)):
 
 @router.put("/cases/{case_id}")
 def update_case(case_id: int, data: CaseInput, session: Session = Depends(get_session)):
-    row = lookup(session, ResearchCase, case_id)
+    row = locked_case(session, case_id)
     for key, value in checked_case(data).items():
         setattr(row, key, value)
     mark_draft(row)
@@ -131,7 +140,7 @@ def update_case(case_id: int, data: CaseInput, session: Session = Depends(get_se
 
 @router.post("/cases/{case_id}/evidence", status_code=201)
 def attach_evidence(case_id: int, data: EvidenceInput, session: Session = Depends(get_session)):
-    row = lookup(session, ResearchCase, case_id)
+    row = locked_case(session, case_id)
     article = session.scalar(select(Article).options(joinedload(Article.source)).where(Article.id == data.article_id))
     if article is None:
         raise HTTPException(404, "Article not found")
@@ -157,7 +166,7 @@ def attach_evidence(case_id: int, data: EvidenceInput, session: Session = Depend
 
 @router.delete("/cases/{case_id}/evidence/{evidence_id}")
 def remove_evidence(case_id: int, evidence_id: int, session: Session = Depends(get_session)):
-    row = lookup(session, ResearchCase, case_id)
+    row = locked_case(session, case_id)
     item = lookup(session, ResearchEvidence, evidence_id)
     if item.case_id != case_id:
         raise HTTPException(404, "Evidence not found in this case")
@@ -168,8 +177,10 @@ def remove_evidence(case_id: int, evidence_id: int, session: Session = Depends(g
 
 
 @router.post("/cases/{case_id}/review", status_code=201)
-def freeze_review(case_id: int, session: Session = Depends(get_session)):
-    row = lookup(session, ResearchCase, case_id)
+def freeze_review(case_id: int, request: Request, session: Session = Depends(get_session)):
+    if request.state.principal.id is not None:
+        raise HTTPException(409, "Use the workflow desk to submit a report for approval by a second named account")
+    row = locked_case(session, case_id)
     detail = case_details(session, row)
     if not all((row.judgment.strip(), row.rationale.strip(), row.gaps.strip())) or row.confidence == "unassessed":
         raise HTTPException(422, "Enter a judgment, analyst confidence, rationale and remaining gaps before review")

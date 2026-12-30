@@ -91,7 +91,7 @@ Stop the old SQLite deployment before binding the same port.
 
 For existing SQLite data, stop all old writers, keep a separate backup
 (including any SQLite WAL data; perform a coordinated offline backup), migrate
-the **backup** to the current migration head (0006 for v0.5), and verify it before transferring. Do not point this
+the **backup** to the current migration head (0007 for v0.6), and verify it before transferring. Do not point this
 command at your only database. Set GC_DATABASE_URL to the backup file during the
 following migration, e.g. Windows CMD:
 

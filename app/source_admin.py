@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api import get_session
+from app.audit import record
 from app.brief import utc_stamp, source_health
 from app.collector import canonical_article_url, collect_source
 from app.models import CollectionRun, Source
@@ -53,6 +54,8 @@ def review_source(source_id: int, data: SourceReview, session: Session = Depends
     if result.rowcount != 1:
         session.rollback()
         raise HTTPException(409, "Collection running; retry review when finished")
+    record(session, "Source", source_id, "update", {"review_status": data.review_status, "publisher": data.publisher,
+           "source_kind": data.source_kind, "permission_url": data.permission_url, "permission_note": data.permission_note})
     session.commit()
     return next(x for x in source_health(session)["sources"] if x["id"] == source_id)
 

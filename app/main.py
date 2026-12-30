@@ -4,6 +4,10 @@ from pathlib import Path
 from secrets import compare_digest
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.concurrency import run_in_threadpool
+from app.auth import authenticate, Principal, WINDOW_SECONDS
+from app.audit import actor_context
+from app.models import Account, AuthThrottle, AuditEvent, SourceGrade, InformationGrade, Claim, ClaimAssessment, CaseNote, ReportSubmission, ReportDecision
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from app.api import get_session, router
@@ -11,11 +15,12 @@ from app.models import Article, ArticleMention, ArticleTopic, CollectionRun, Hos
 from app.research import router as research_router
 from app.source_admin import router as source_admin_router
 from app.monitor_api import router as monitor_router
+from app.workflow import router as workflow_router
 from app.models import AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence
 from app.config import settings
 from app.origin import write_origin_allowed
 
-app = FastAPI(title=settings.app_name, version="0.5.0")
+app = FastAPI(title=settings.app_name, version="0.6.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
@@ -25,7 +30,8 @@ def health() -> dict[str, str]:
 def readiness(session=Depends(get_session)):
     try:
         for model in (Source, Article, ArticleTopic, ArticleMention, CollectionRun, HostThrottle, ResearchCase, ResearchEvidence, ResearchSnapshot,
-                      AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence):
+                      AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence,
+                      Account, AuthThrottle, AuditEvent, SourceGrade, InformationGrade, Claim, ClaimAssessment, CaseNote, ReportSubmission, ReportDecision):
             session.execute(select(model).limit(0))
     except SQLAlchemyError:
         return JSONResponse({"status": "not_ready", "detail": "Database unavailable or schema outdated; run migrations."}, status_code=503)
@@ -40,6 +46,7 @@ app.include_router(router)
 app.include_router(research_router)
 app.include_router(source_admin_router)
 app.include_router(monitor_router)
+app.include_router(workflow_router)
 
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():
@@ -53,6 +60,10 @@ def research_desk():
 def monitoring_desk():
     return analyst_page("monitor.html")
 
+@app.get("/workflow", include_in_schema=False)
+def workflow_desk():
+    return analyst_page("workflow.html")
+
 def analyst_page(filename):
     path = Path(__file__).with_name(filename)
     script = path.read_text(encoding="utf-8").split("<script>", 1)[1].split("</script>", 1)[0]
@@ -61,15 +72,28 @@ def analyst_page(filename):
               "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
     return FileResponse(path, headers={"Content-Security-Policy": policy})
 
-if (settings.production or settings.public_origin) and len(settings.access_token) < 32:
+if settings.auth_mode == "legacy" and (settings.production or settings.public_origin) and len(settings.access_token) < 32:
     raise RuntimeError("Production or configured public origin requires GC_ACCESS_TOKEN of at least 32 characters")
 
 @app.middleware("http")
 async def security(request: Request, call_next):
     # Unauthenticated dev use is deliberately loopback-only. Prevent browser DNS rebinding.
-    if not settings.access_token and request.url.hostname not in {"localhost", "127.0.0.1", "::1"}:
+    account_mode = getattr(settings, "auth_mode", "legacy") == "accounts"
+    request.state.principal = Principal(None, "local-operator", "legacy")
+    if not account_mode and not settings.access_token and request.url.hostname not in {"localhost", "127.0.0.1", "::1"}:
         return JSONResponse({"detail": "Unauthenticated mode is restricted to local hosts"}, status_code=403)
-    if settings.access_token and request.url.path != "/health":
+    if account_mode and request.url.path != "/health":
+        try:
+            user, status = await run_in_threadpool(authenticate, request.headers.getlist("authorization"),
+                                                   request.client.host if request.client else "unknown")
+        except SQLAlchemyError:
+            return JSONResponse({"detail": "Authentication service unavailable"}, status_code=503)
+        if not user:
+            return JSONResponse({"detail": "Too many credential attempts" if status == 429 else "Authentication required"},
+                status_code=status, headers={"Retry-After": str(WINDOW_SECONDS)} if status == 429 else
+                {"WWW-Authenticate": 'Basic realm="GhuptaChara accounts"'})
+        request.state.principal = user
+    elif settings.access_token and request.url.path != "/health":
         authorization = request.headers.get("authorization", "")
         valid = False
         if authorization.startswith("Basic "):
@@ -81,6 +105,10 @@ async def security(request: Request, call_next):
                 pass
         if not valid:
             return JSONResponse({"detail": "Authentication required"}, status_code=401, headers={"WWW-Authenticate": 'Basic realm="GhuptaChara"'})
+        request.state.principal = Principal(None, "legacy-operator", "legacy")
+    if account_mode and request.state.principal.role == "viewer" and (
+            request.url.path == "/research" or request.url.path.startswith("/api/v1/research/")):
+        return JSONResponse({"detail": "Draft dossiers require staff access"}, status_code=403)
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         # The operator-configured browser-facing origin overrides the internal
         # transport scheme/host. Do not infer trust from client-supplied
@@ -90,7 +118,18 @@ async def security(request: Request, call_next):
                 or "cross-site" in request.headers.getlist("Sec-Fetch-Site")
                 or not write_origin_allowed(request.headers.getlist("origin"), expected_origin)):
             return JSONResponse({"detail": "Same-origin write request required"}, status_code=403)
-    response = await call_next(request)
+        if account_mode:
+            role = request.state.principal.role
+            path = request.url.path
+            if path.startswith("/api/v1/research/") and role not in {"analyst", "admin"}:
+                return JSONResponse({"detail": "Analyst role required"}, status_code=403)
+            if path.startswith("/api/v1/sources/") and role != "admin":
+                return JSONResponse({"detail": "Admin role required"}, status_code=403)
+    token = actor_context.set(request.state.principal.actor)
+    try:
+        response = await call_next(request)
+    finally:
+        actor_context.reset(token)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
