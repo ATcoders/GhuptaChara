@@ -101,14 +101,14 @@ def test_source_review_collect_retry_and_failure(client, monkeypatch):
     r = client.put(path + "/review", headers=HEADERS, json={**data, "confirmed": True})
     assert r.status_code == 200 and r.json()["publisher"] == data["publisher"]
     feed = b'<rss><channel><item><title>New fixture</title><link>https://beta.example/new-fixture</link></item></channel></rss>'
-    monkeypatch.setattr(collector, "fetch_feed", lambda url: feed)
+    monkeypatch.setattr(collector, "fetch_feed", lambda url, **kwargs: feed)
     result = client.post(path + "/collect", headers=HEADERS)
     assert result.status_code == 200 and result.json()["new_articles"] == 1
     assert client.post(path + "/collect", headers=HEADERS).status_code == 429
     path = "/api/v1/sources/4"
     assert client.put(path + "/review", headers=HEADERS, json={**data, "confirmed": True}).status_code == 200
 
-    def fail(url):
+    def fail(url, **kwargs):
         raise collector.FeedHTTPError(429)
 
     monkeypatch.setattr(collector, "fetch_feed", fail)

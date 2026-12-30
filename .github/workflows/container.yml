@@ -24,3 +24,23 @@ jobs:
 
       - if: always()
         run: docker logs gc-test || true
+  postgres-compose:
+    runs-on: ubuntu-latest
+    env:
+      GC_POSTGRES_PASSWORD: 0123456789abcdef0123456789abcdef
+      GC_ACCESS_TOKEN: ci-test-only-012345678901234567890123
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.postgres.yaml up -d --build
+      - run: |
+          for i in $(seq 1 40); do
+            if curl -fsS -u analyst:"$GC_ACCESS_TOKEN" http://localhost:8000/ready; then break; fi
+            sleep 2
+          done
+          curl -fsS -u analyst:"$GC_ACCESS_TOKEN" http://localhost:8000/ready | grep ready
+          docker compose -f compose.postgres.yaml ps --status running --services | grep '^worker$'
+          docker compose -f compose.postgres.yaml exec -T worker python -m app.worker --once
+      - if: always()
+        run: |
+          docker compose -f compose.postgres.yaml logs
+          docker compose -f compose.postgres.yaml down -v

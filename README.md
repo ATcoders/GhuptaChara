@@ -7,7 +7,7 @@ Open-source intelligence platform for turning permitted public information into 
 - Deduplicate, timestamp and attribute every record to a source.
 - Analyze topics, trends, sentiment and competing narratives with transparent methods.
 - Provide a web dashboard, source links, filters and CSV/JSON exports.
-- Support manual collection first; no paid APIs required for the initial version.
+- Support manual and explicitly opted-in scheduled collection; no paid APIs required.
 
 ## Principles
 - Use public, permitted data only; respect source terms, robots rules and rate limits.
@@ -28,6 +28,7 @@ search/pagination, CSV and JSON exports, single-operator authentication.
 Research dossiers, evidence matrices, frozen reviews, publisher-balanced analytics,
 coverage diagnostics and geographic/institutional mention exploration are available.
 Phase 1 audit fixes (v0.3): stored/versioned analysis, full-window aggregation, evidence drill-down, collection integrity, RDF and source skip diagnostics. See [Phase 1 audit](docs/PHASE1_AUDIT.md).
+Phase 2 (v0.4): durable collection leases, conditional HTTP, source management, scheduled worker and operational health; [setup and verification](docs/PHASE2_COLLECTION.md).
 See [research desk](docs/RESEARCH_DESK.md) and [increment audit](docs/RESEARCH_QA.md).
 See [setup](SETUP.md), [analyst method](docs/ANALYST_METHOD.md),
 [source onboarding](docs/SOURCE_CATALOG.md) and [audit results](docs/QA_AUDIT.md).

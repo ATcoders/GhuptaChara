@@ -52,6 +52,8 @@ def build_brief(session: Session, as_of: date, days: int = 7, q: str = "", limit
     previous, current, _end = window_bounds(as_of, days)
     # SQLite's legacy driver does not begin a read transaction for SELECT.
     # Hold a consistent read snapshot across all aggregate and evidence queries.
+    if not session.in_transaction() and session.get_bind().dialect.name == "postgresql":
+        session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     connection = session.connection()
     if connection.dialect.name == "sqlite" and not connection.connection.driver_connection.in_transaction:
         connection.exec_driver_sql("BEGIN")
@@ -117,12 +119,26 @@ def build_brief(session: Session, as_of: date, days: int = 7, q: str = "", limit
 def source_health(session: Session) -> dict:
     sources = session.scalars(select(Source).order_by(Source.id)).all()
     output = []
+    now = datetime.now(timezone.utc)
+    from app.scheduling import LEASE_SECONDS
     for src in sources:
         base = select(CollectionRun).where(CollectionRun.source_id == src.id)
         latest = session.scalar(base.order_by(CollectionRun.id.desc()).limit(1))
         success = session.scalar(base.where(CollectionRun.status == "completed").order_by(CollectionRun.id.desc()).limit(1))
         count, dated = session.execute(select(func.count(Article.id), func.count(Article.published_at))
                                        .where(Article.source_id == src.id)).one()
+        last_new = session.scalar(select(func.max(Article.collected_at)).where(Article.source_id == src.id))
+        first_success = session.scalar(select(func.min(CollectionRun.finished_at)).where(
+            CollectionRun.source_id == src.id, CollectionRun.status == "completed"))
+        stalled_from = last_new or first_success
+        flags = []
+        if src.failure_count >= 3:
+            flags.append("repeated_failures")
+        if stalled_from and now - utc_stamp(stalled_from) >= timedelta(seconds=max(86400, 3 * src.interval_seconds)):
+            flags.append("no_new_articles")
+        if latest and ((latest.status == "running" and now - utc_stamp(latest.started_at) >= timedelta(seconds=LEASE_SECONDS))
+                       or latest.error_kind == "WorkerCrash"):
+            flags.append("stale_run" if latest.status == "running" else "crash_recovered")
         output.append({
             "id": src.id, "name": src.name, "url": src.url, "articles": count,
             "publisher": src.publisher, "source_kind": src.source_kind,
@@ -135,6 +151,14 @@ def source_health(session: Session) -> dict:
             "last_found_articles": latest.found_count if latest else None,
             "last_skipped_articles": latest.skipped_count if latest else None,
             "error_kind": latest.error_kind if latest else None,
+            "enabled": src.enabled, "schedule_enabled": src.schedule_enabled, "interval_seconds": src.interval_seconds,
+            "next_run_at": utc_stamp(src.next_run_at).isoformat() if src.next_run_at else None,
+            "retry_not_before": utc_stamp(src.retry_not_before).isoformat() if src.retry_not_before else None,
+            "failure_count": src.failure_count, "health_flags": flags,
+            "last_new_at": utc_stamp(last_new).isoformat() if last_new else None,
+            "last_run_id": latest.id if latest else None,
+            "last_http_status": latest.http_status if latest else None,
+            "last_trigger": latest.trigger if latest else None,
         })
     return {"sources": output, "legacy_unattributed_runs": session.scalar(
         select(func.count(CollectionRun.id)).where(CollectionRun.source_id.is_(None))) or 0}

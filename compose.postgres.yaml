@@ -1,0 +1,47 @@
+# PostgreSQL deployment; existing SQLite compose.yaml stays unchanged.
+x-gc: &gc
+  build: .
+  image: ghuptachara:local
+  environment:
+    GC_DATABASE_URL: postgresql+psycopg://gc:${GC_POSTGRES_PASSWORD:?Set a hex database password}@db:5432/ghuptachara
+    GC_ACCESS_TOKEN: ${GC_ACCESS_TOKEN:?Set a random access token}
+    GC_PRODUCTION: "true"
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: gc
+      POSTGRES_DB: ghuptachara
+      POSTGRES_PASSWORD: ${GC_POSTGRES_PASSWORD:?Set a hex database password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gc -d ghuptachara"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    <<: *gc
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+  app:
+    <<: *gc
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+  worker:
+    <<: *gc
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "app.worker", "--poll-seconds", "30"]
+    restart: unless-stopped
+volumes:
+  postgres_data:

@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import event, inspect, JSON, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import text, event, inspect, JSON, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Session, Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -8,6 +8,9 @@ def utc_now() -> datetime:
 
 class Source(Base):
     __tablename__ = "sources"
+    __table_args__ = (CheckConstraint("interval_seconds >= 300 AND interval_seconds <= 86400", name="ck_sources_interval").ddl_if(dialect="postgresql"),
+                      CheckConstraint("failure_count >= 0", name="ck_sources_failures").ddl_if(dialect="postgresql"),
+                      Index("ix_sources_due", "schedule_enabled", "enabled", "next_run_at"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     url: Mapped[str] = mapped_column(String(2048), unique=True, nullable=False)
@@ -17,11 +20,31 @@ class Source(Base):
     permission_note: Mapped[str | None] = mapped_column(Text)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     review_status: Mapped[str] = mapped_column(String(32), default="unreviewed", server_default="unreviewed")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    schedule_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    interval_seconds: Mapped[int] = mapped_column(Integer, default=1800, server_default="1800", nullable=False)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retry_not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    lease_token: Mapped[str | None] = mapped_column(String(36))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    etag: Mapped[str | None] = mapped_column(String(1024))
+    last_modified: Mapped[str | None] = mapped_column(String(128))
+    validator_url: Mapped[str | None] = mapped_column(String(2048))
     articles: Mapped[list["Article"]] = relationship(back_populates="source")
+
+
+class HostThrottle(Base):
+    """Cross-process request reservation and server-advised cooldown."""
+    __tablename__ = "host_throttles"
+    host: Mapped[str] = mapped_column(String(253), primary_key=True)
+    next_request_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 class Article(Base):
     __tablename__ = "articles"
-    __table_args__ = (UniqueConstraint("canonical_url", name="uq_articles_canonical_url"),)
+    __table_args__ = (UniqueConstraint("canonical_url", name="uq_articles_canonical_url"),
+                      Index("ix_articles_source_collected", "source_id", "collected_at"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(1000), nullable=False)
@@ -90,6 +113,10 @@ class CollectionRun(Base):
     inserted_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     skipped_count: Mapped[int | None] = mapped_column(Integer)
+    lease_token: Mapped[str | None] = mapped_column(String(36), index=True)
+    trigger: Mapped[str | None] = mapped_column(String(16))
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    retry_after_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ResearchCase(Base):

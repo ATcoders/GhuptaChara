@@ -7,6 +7,8 @@ class Base(DeclarativeBase):
 
 def make_engine(url: str):
     options = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
+    if url.startswith("postgresql+psycopg:"):
+        options = {"connect_args": {"options": "-c timezone=UTC"}}
     result = create_engine(url, pool_pre_ping=True, **options)
     if url.startswith("sqlite"):
         @event.listens_for(result, "connect")
