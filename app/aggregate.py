@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import joinedload
 
-from app.coverage import ALIASES, evidence, publisher_key
+from app.coverage import ALIASES, evidence, publisher_key, entity_kind
 from app.intelligence import ANALYSIS_VERSION
 from app.models import Article, ArticleMention, ArticleTopic, Source
 
@@ -187,7 +187,7 @@ def aggregate(session, as_of, days, q, limit):
         mention_counts[name][period] = n
         if period == "current":
             mention_sources[name] = feeds
-    mentions = [{"mention": name, "previous": v["previous"], "current": v["current"], "feed_count": mention_sources[name],
+    mentions = [{"mention": name, "kind": entity_kind(name), "previous": v["previous"], "current": v["current"], "feed_count": mention_sources[name],
                      "evidence": [evidence(x) for x in sample("current", min(5, limit), mention=name)],
                      "drilldown": {s: drill(s, mention=name) for s in sides}}
                 for name, v in sorted(mention_counts.items(), key=lambda x: (-x[1]["current"], x[0]))]

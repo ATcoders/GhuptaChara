@@ -3,10 +3,14 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
-from app.intelligence import analyze, TOPICS
+from app.intelligence import analyze, TOPICS, ANALYSIS_VERSION
+from app.intelligence_v2 import analyze as baseline_analyze
 
 
-def evaluate(rows):
+def evaluate(rows, *, version=ANALYSIS_VERSION):
+    classifier = {"keyword-v2": baseline_analyze, ANALYSIS_VERSION: analyze}.get(version)
+    if classifier is None:
+        raise ValueError("Unknown analysis version")
     truth_count, predicted_count, correct_count = Counter(), Counter(), Counter()
     misses = []
     seen = set()
@@ -19,7 +23,7 @@ def evaluate(rows):
         gold = set(row["labels"])
         if not gold <= TOPICS.keys():
             raise ValueError("Unknown gold topic label")
-        pred = set(analyze(row["title"], row.get("excerpt", ""), "https://benchmark.example/item").topics)
+        pred = set(classifier(row["title"], row.get("excerpt", ""), "https://benchmark.example/item").topics)
         truth_count.update(gold)
         predicted_count.update(pred)
         correct_count.update(gold & pred)
@@ -40,7 +44,7 @@ def evaluate(rows):
                  for topic in sorted(TOPICS)}
     supported = [m["f1"] for m in per_label.values() if m["support"]]
     return {
-        "records": len(seen), "exact_match_accuracy": round((len(seen) - len(misses)) / len(seen), 4),
+        "analysis_version": version, "records": len(seen), "exact_match_accuracy": round((len(seen) - len(misses)) / len(seen), 4),
         "micro": metrics(sum(correct_count.values()), sum(predicted_count.values()), sum(truth_count.values())),
         "macro_f1_supported_labels": round(sum(supported) / len(supported), 4) if supported else None,
         "per_label": per_label, "errors": misses,
@@ -51,9 +55,20 @@ def evaluate(rows):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=Path, help="JSONL: id, title, optional excerpt, labels")
+    parser.add_argument("--compare", action="store_true", help="Compare baseline and current on identical labels")
+    parser.add_argument("--require-human-labels", action="store_true", help="Require declared annotator IDs and source URLs")
     args = parser.parse_args()
     rows = [json.loads(line) for line in args.dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
-    print(json.dumps(evaluate(rows), indent=2, ensure_ascii=False))
+    if args.require_human_labels:
+        from urllib.parse import urlsplit
+        for row in rows:
+            url = row.get("source_url")
+            if (not isinstance(row.get("annotator"), str) or not row["annotator"].strip()
+                    or not isinstance(url, str) or urlsplit(url).scheme not in {"http", "https"}
+                    or not urlsplit(url).hostname):
+                parser.error("Human-labelled rows must declare an annotator and a source URL")
+    result = {v: evaluate(rows, version=v) for v in ("keyword-v2", ANALYSIS_VERSION)} if args.compare else evaluate(rows)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

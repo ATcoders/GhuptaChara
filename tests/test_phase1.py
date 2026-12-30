@@ -238,7 +238,7 @@ def test_api_metric_drilldown_and_tone_consistency(db):
                                (report["tone_drilldown"]["no_signal"], 3),
                                (report["coverage_explorer"]["co_mentions"][0]["drilldown"], 1),
                                (report["daily"][-1]["drilldown"], 4),
-                               (report["unclassified_drilldown"], 3)]:
+                               (report["unclassified_drilldown"], 2)]:
                 response = client.get(url + "&limit=1")
                 assert response.status_code == 200, response.text
                 result = response.json()

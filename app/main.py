@@ -20,7 +20,7 @@ from app.models import AnalysisState, Story, StoryArticle, StoryToken, Watchlist
 from app.config import settings
 from app.origin import write_origin_allowed
 
-app = FastAPI(title=settings.app_name, version="0.6.0")
+app = FastAPI(title=settings.app_name, version="0.7.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:

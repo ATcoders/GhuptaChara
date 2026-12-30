@@ -16,6 +16,7 @@ class Source(Base):
     url: Mapped[str] = mapped_column(String(2048), unique=True, nullable=False)
     publisher: Mapped[str | None] = mapped_column(String(200))
     source_kind: Mapped[str | None] = mapped_column(String(32))
+    connector_kind: Mapped[str] = mapped_column(String(16), default="rss", server_default="rss", nullable=False)
     permission_url: Mapped[str | None] = mapped_column(String(2048))
     permission_note: Mapped[str | None] = mapped_column(Text)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -64,6 +65,22 @@ class Article(Base):
     source: Mapped[Source] = relationship(back_populates="articles")
     topic_links: Mapped[list["ArticleTopic"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
     mention_links: Mapped[list["ArticleMention"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+
+class DiscoveryRecord(Base):
+    """Undated discovery lead, separate from verified publication-date analytics."""
+    __tablename__ = "discovery_records"
+    __table_args__ = (UniqueConstraint("source_id", "canonical_url", name="uq_discovery_source_url"),
+                      Index("ix_discovery_source_seen", "source_id", "collected_at"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(1000), nullable=False)
+    canonical_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    original_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    discovered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[Source] = relationship()
 
 
 class ArticleTopic(Base):
@@ -125,6 +142,8 @@ class CollectionRun(Base):
     inserted_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     skipped_count: Mapped[int | None] = mapped_column(Integer)
+    page_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    page_changed: Mapped[bool | None] = mapped_column(Boolean)
     lease_token: Mapped[str | None] = mapped_column(String(36), index=True)
     trigger: Mapped[str | None] = mapped_column(String(16))
     http_status: Mapped[int | None] = mapped_column(Integer)

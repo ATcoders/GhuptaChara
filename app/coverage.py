@@ -4,47 +4,19 @@ Only explicit public article mentions; no location inference or personal profili
 """
 from collections import Counter, defaultdict
 from itertools import combinations
-import re
 
-# Explicit terms only. Ambiguous abbreviations and ordinary words are excluded.
-ALIASES = {
-    "India": ("india", "indian"), "Pakistan": ("pakistan", "pakistani"),
-    "China": ("china", "chinese"), "Russia": ("russia", "russian"),
-    "United States": ("united states", "u.s.", "u.s.a."),
-    "United Kingdom": ("united kingdom", "britain", "british", "u.k."),
-    "European Union": ("european union", "eu council", "european commission"),
-    "Ukraine": ("ukraine", "ukrainian"), "Japan": ("japan", "japanese"),
-    "South Korea": ("south korea", "south korean"), "North Korea": ("north korea", "north korean"),
-    "Taiwan": ("taiwan", "taiwanese"), "Iran": ("iran", "iranian"),
-    "Israel": ("israel", "israeli"), "Palestine": ("palestine", "palestinian"),
-    "Gaza": ("gaza",), "Saudi Arabia": ("saudi arabia", "saudi arabian"),
-    "Türkiye": ("turkey", "türkiye", "turkish"), "Syria": ("syria", "syrian"),
-    "Iraq": ("iraq", "iraqi"), "Afghanistan": ("afghanistan", "afghan"),
-    "Bangladesh": ("bangladesh", "bangladeshi"), "Sri Lanka": ("sri lanka", "sri lankan"),
-    "Nepal": ("nepal", "nepali", "nepalese"), "Myanmar": ("myanmar", "burmese"),
-    "Australia": ("australia", "australian"), "Canada": ("canada", "canadian"),
-    "Brazil": ("brazil", "brazilian"), "Mexico": ("mexico", "mexican"),
-    "France": ("france", "french"), "Germany": ("germany", "german"),
-    "Italy": ("italy", "italian"), "Poland": ("poland", "polish"),
-    "South Africa": ("south africa", "south african"), "Egypt": ("egypt", "egyptian"),
-    "Sudan": ("sudan", "sudanese"), "Singapore": ("singapore", "singaporean"),
-    "Indonesia": ("indonesia", "indonesian"), "Vietnam": ("vietnam", "vietnamese"),
-    "Philippines": ("philippines", "philippine", "filipino"),
-    "United Nations": ("united nations", "un security council"),
-    "NATO": ("nato", "north atlantic treaty organization"),
-}
-# Avoid common-noun 'turkey' and adjective 'polish' false positives.
-ALIASES["Türkiye"] = ("türkiye", "turkish", "republic of turkey")
-ALIASES["Poland"] = ("poland",)
-PATTERNS = {
-    name: re.compile(r"(?<!\w)(?:" + "|".join(re.escape(alias) for alias in aliases) + r")(?!\w)", re.IGNORECASE)
-    for name, aliases in ALIASES.items()
-}
+from app.entities_v3 import ALIASES, mentions, entity_kind
 
-
-def mentions(title: str, excerpt: str) -> list[str]:
-    # Don't create phrase matches across title/excerpt boundary.
-    return sorted(name for name, pattern in PATTERNS.items() if pattern.search(title) or pattern.search(excerpt))
+__all__ = [
+    "ALIASES",
+    "coverage_explorer",
+    "entity_kind",
+    "evidence",
+    "mentions",
+    "publisher_balanced",
+    "publisher_key",
+    "quality_window",
+]
 
 
 def evidence(item):
@@ -91,7 +63,7 @@ def coverage_explorer(before, after):
     counts = []
     for name in sorted(sides[0].keys() | sides[1].keys()):
         selected = [x for x in after if name in x["mentions"]]
-        counts.append({"mention": name, "previous": sides[0][name], "current": sides[1][name],
+        counts.append({"mention": name, "kind": entity_kind(name), "previous": sides[0][name], "current": sides[1][name],
                        "feed_count": len({x["source_id"] for x in selected}),
                        "evidence": [evidence(x) for x in selected[:5]]})
     pair_counts = Counter(pair for x in after for pair in combinations(x["mentions"], 2))

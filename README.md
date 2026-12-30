@@ -37,3 +37,5 @@ See [setup](SETUP.md), [analyst method](docs/ANALYST_METHOD.md),
 No paid API or social-account automation. Not a production agency release:
 live feed permissions/availability, model validation, enterprise security and
 longitudinal analyst verification remain outstanding.
+
+Phase 5 (v0.7): contextual English topic/tone analysis, expanded explicit public entities, baseline comparison and blinded annotation workflow; reviewed GDELT and official notice-index discovery; optional transient YouTube API preview. [Setup and evaluation](docs/PHASE5_ANALYSIS.md). Multilingual and AI integration deferred by request.

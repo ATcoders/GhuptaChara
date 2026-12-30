@@ -7,7 +7,7 @@ import ssl
 import http.client
 import threading
 from queue import Queue, Empty
-from time import monotonic
+from time import monotonic, sleep
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
@@ -21,7 +21,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.matching import matching_key
-from app.models import Article, CollectionRun, Source
+from app.models import Article, CollectionRun, DiscoveryRecord, Source
+from app.provenance import content_hash
 from app.scheduling import (HostDeferred, LeaseLost, claim_source, lock_owned_source, finish_source,
                             reserve_host, defer_host, recover_stale_runs, host_key, HOST_GAP_SECONDS)
 
@@ -31,7 +32,7 @@ TOTAL_TIMEOUT = 30
 OPERATION_TIMEOUT = 10
 MAX_REDIRECTS = 3
 _FETCH_SLOTS = threading.BoundedSemaphore(8)
-USER_AGENT = "GhuptaChara/0.4 (public RSS reader)"
+USER_AGENT = "GhuptaChara/0.7 (public source reader)"
 
 def resolve_public_url(url: str):
     """Resolve once; all answers must be globally routable."""
@@ -128,12 +129,15 @@ def pinned_connection(host, port, address, secure, timeout):
 
 
 def fetch_feed(url: str, *, metadata=False, etag=None, last_modified=None, validator_url=None,
-               reserve=None, on_retry=None):
+               reserve=None, on_retry=None, allow_redirects=True, youtube_key=None):
     """A wall-clock deadline covering DNS, TLS, headers, redirects and body.
 
     Bound outstanding workers even when the OS resolver cannot be cancelled.
     A timed-out worker never writes to the database or starts another request.
     """
+    if youtube_key is not None and (not url.startswith("https://www.googleapis.com/youtube/v3/search?")
+                                    or allow_redirects or not safe_header(youtube_key, 256)):
+        raise ValueError("YouTube credential requires the fixed HTTPS endpoint without redirects")
     deadline = monotonic() + TOTAL_TIMEOUT
     if not _FETCH_SLOTS.acquire(blocking=False):
         raise RuntimeError("Feed download capacity exceeded")
@@ -198,6 +202,8 @@ def fetch_feed(url: str, *, metadata=False, etag=None, last_modified=None, valid
                     headers = {"User-Agent": USER_AGENT,
                                "Accept": "application/rss+xml, application/atom+xml, text/xml, */*",
                                "Accept-Encoding": "identity", "Connection": "close"}
+                    if youtube_key is not None:
+                        headers["X-Goog-Api-Key"] = youtube_key
                     # Validators are scoped to exactly the previously successful URL.
                     if current == validator_url:
                         if safe_header(etag, 1024):
@@ -220,6 +226,8 @@ def fetch_feed(url: str, *, metadata=False, etag=None, last_modified=None, valid
                         return FetchResult(304, None, current, safe_header(response.getheader("ETag"), 1024),
                                            safe_header(response.getheader("Last-Modified"), 128))
                     if response.status in {301, 302, 303, 307, 308}:
+                        if not allow_redirects:
+                            raise ValueError("Connector redirect refused; review final URL")
                         location = response.getheader("Location")
                         if not location:
                             raise FeedHTTPError(response.status)
@@ -409,7 +417,12 @@ def parse_feed(payload: bytes) -> list[dict]:
 
 def collect_source(session: Session, source: Source, *, payload: bytes | None = None,
                    scheduled=False, approved_only=False, cooldown=0, probe=False) -> CollectionRun:
+    from app.connectors import (parse_gdelt, parse_page, page_origin, robots_permission, validate_gdelt_url)
     source_id = source.id
+    kind = source.connector_kind or "rss"
+    if kind != "rss":
+        approved_only = True
+        cooldown = max(cooldown, 60)
     recover_stale_runs(session)
     run_id, token, started = claim_source(session, source_id, scheduled=scheduled,
                                            approved_only=approved_only, cooldown=cooldown,
@@ -417,29 +430,82 @@ def collect_source(session: Session, source: Source, *, payload: bytes | None = 
     # Fetch parameters must be captured and the read transaction closed before I/O.
     source = session.get(Source, source_id, populate_existing=True)
     source_url = source.url
+    kind = source.connector_kind
     publisher = (source.publisher or "").strip().casefold()
     hints = (None, None, None) if probe else (source.etag, source.last_modified, source.validator_url)
     bind = session.get_bind()
     session.commit()
-    fetched = None
+    fetched, fingerprint = None, None
     try:
+        if kind not in {"rss", "gdelt", "page"}:
+            raise ValueError("Unknown source connector")
+        if kind == "gdelt":
+            validate_gdelt_url(source_url)
+            publisher = ""  # Aggregator is never a verified independent publisher.
+        if kind == "page":
+            origin = page_origin(source_url)
         if payload is None:
-            fetched = fetch_feed(source_url, metadata=True, etag=hints[0], last_modified=hints[1],
-                                 validator_url=hints[2], reserve=lambda host: reserve_host(bind, host),
-                                 on_retry=lambda host, until: defer_host(bind, host, until))
-            # Compatibility with existing controlled byte fixtures.
+            options = {"metadata": True, "reserve": lambda host: reserve_host(bind, host),
+                       "on_retry": lambda host, until: defer_host(bind, host, until)}
+            if kind == "page":
+                robots = fetch_feed(origin + "/robots.txt", allow_redirects=False, **options)
+                if robots.status != 200 or robots.payload is None:
+                    raise PermissionError("robots.txt unavailable; page not requested")
+                delay = max(HOST_GAP_SECONDS, robots_permission(robots.payload, source_url))
+                host = urlsplit(origin).hostname
+                defer_host(bind, host, datetime.now(timezone.utc) + timedelta(seconds=delay))
+                sleep(delay + 0.05)
+                try:
+                    fetched = fetch_feed(source_url, etag=hints[0], last_modified=hints[1],
+                                         validator_url=hints[2], allow_redirects=False, **options)
+                finally:
+                    # Preserve a publisher's crawl-delay across subsequent processes.
+                    defer_host(bind, host, datetime.now(timezone.utc) + timedelta(seconds=delay))
+            else:
+                if kind == "gdelt":
+                    options["allow_redirects"] = False
+                fetched = fetch_feed(source_url, etag=hints[0], last_modified=hints[1],
+                                     validator_url=hints[2], **options)
             if isinstance(fetched, bytes):
                 fetched = FetchResult(200, fetched, source_url)
-            records, skipped = ([], 0) if fetched.status == 304 else parse_feed_with_stats(fetched.payload)
+            payload = fetched.payload
+        if fetched and fetched.status == 304:
+            records, skipped = [], 0
+        elif kind == "gdelt":
+            records, skipped = parse_gdelt(payload)
+        elif kind == "page":
+            records, skipped, fingerprint = parse_page(payload, source_url)
         else:
             records, skipped = parse_feed_with_stats(payload)
         source = lock_owned_source(session, source_id, token)
         run = session.get(CollectionRun, run_id)
         run.found_count, run.skipped_count = len(records), skipped
+        if kind == "page":
+            previous = session.scalar(select(CollectionRun).where(
+                CollectionRun.source_id == source_id, CollectionRun.status == "completed",
+                CollectionRun.page_fingerprint.is_not(None)).order_by(CollectionRun.id.desc()).limit(1))
+            if fingerprint:
+                run.page_fingerprint = fingerprint
+                run.page_changed = fingerprint != previous.page_fingerprint if previous else None
+            elif previous and fetched and fetched.status == 304:
+                run.page_fingerprint, run.page_changed = previous.page_fingerprint, False
         if fetched:
             run.http_status = fetched.status
         session.flush()
         for item in ([] if probe else records):
+            if kind != "rss":
+                # A discovery URL must never prevent a later publisher RSS
+                # record being collected with a genuine publication date.
+                if session.scalar(select(DiscoveryRecord.id).where(
+                        DiscoveryRecord.source_id == source_id, DiscoveryRecord.canonical_url == item["url"])):
+                    continue
+                session.add(DiscoveryRecord(source_id=source_id, title=item["title"],
+                                            canonical_url=item["url"], original_url=item["original_url"],
+                                            collected_at=started, discovered_at=item.get("discovered_at"),
+                                            content_sha256=content_hash(item["title"], "", item["url"], item["original_url"], None)))
+                session.flush()
+                run.inserted_count += 1
+                continue
             existing = session.scalar(select(Article).where(Article.canonical_url == item["url"]))
             if existing is None:
                 candidates = session.scalars(select(Article).where(
