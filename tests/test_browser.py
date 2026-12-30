@@ -72,6 +72,8 @@ def test_desktop_and_mobile_analyst_flow(tmp_path):
             expect(page.locator("#drilldown")).not_to_be_visible()
             expect(page.locator("#sources")).to_contain_text("ReadTimeout")
             expect(page.locator("#sources")).to_contain_text("skipped")
+            expect(page.locator("#sources")).to_contain_text("Manual only")
+            expect(page.locator("#sources")).to_contain_text("Failures:")
             expect(page.locator("#sources")).to_contain_text("not collected")
             expect(page.locator("#article-status")).to_have_text("Showing 1–20 collected articles")
             page.get_by_role("button", name="Next").click()

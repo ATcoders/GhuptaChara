@@ -8,7 +8,8 @@ import http.client
 import threading
 from queue import Queue, Empty
 from time import monotonic
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlunsplit
@@ -21,6 +22,8 @@ from sqlalchemy.orm import Session
 
 from app.matching import matching_key
 from app.models import Article, CollectionRun, Source
+from app.scheduling import (HostDeferred, LeaseLost, claim_source, lock_owned_source, finish_source,
+                            reserve_host, defer_host, recover_stale_runs, host_key, HOST_GAP_SECONDS)
 
 MAX_FEED_BYTES = 2_000_000
 MAX_ENTRIES = 250
@@ -28,7 +31,7 @@ TOTAL_TIMEOUT = 30
 OPERATION_TIMEOUT = 10
 MAX_REDIRECTS = 3
 _FETCH_SLOTS = threading.BoundedSemaphore(8)
-USER_AGENT = "GhuptaChara/0.3 (public RSS reader)"
+USER_AGENT = "GhuptaChara/0.4 (public RSS reader)"
 
 def resolve_public_url(url: str):
     """Resolve once; all answers must be globally routable."""
@@ -58,9 +61,44 @@ def validate_public_url(url: str, *, resolved=False):
 
 
 class FeedHTTPError(RuntimeError):
-    def __init__(self, status):
+    def __init__(self, status, *, retry_at=None, host=None):
         self.status = status
+        self.retry_at = retry_at
+        self.host = host
         super().__init__(f"Feed returned HTTP {status}")
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    status: int
+    payload: bytes | None
+    url: str
+    etag: str | None = None
+    last_modified: str | None = None
+
+
+def retry_after(value, now=None):
+    """Parse delta seconds or HTTP-date; server advice may exceed backoff cap."""
+    if not value:
+        return None
+    current = now or datetime.now(timezone.utc)
+    value = value.strip()
+    if value.isascii() and value.isdigit():
+        try:
+            return current + timedelta(seconds=int(value))
+        except (ValueError, OverflowError):
+            return datetime.max.replace(tzinfo=timezone.utc)
+    try:
+        stamp = parsedate_to_datetime(value)
+        if stamp.tzinfo is not None:
+            return max(current, stamp.astimezone(timezone.utc))
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return None
+
+
+def safe_header(value, limit):
+    return value if value and len(value) <= limit and all(32 <= ord(c) <= 126 for c in value) else None
 
 
 def pinned_connection(host, port, address, secure, timeout):
@@ -89,7 +127,8 @@ def pinned_connection(host, port, address, secure, timeout):
     return conn
 
 
-def fetch_feed(url: str) -> bytes:
+def fetch_feed(url: str, *, metadata=False, etag=None, last_modified=None, validator_url=None,
+               reserve=None, on_retry=None):
     """A wall-clock deadline covering DNS, TLS, headers, redirects and body.
 
     Bound outstanding workers even when the OS resolver cannot be cancelled.
@@ -111,6 +150,7 @@ def fetch_feed(url: str) -> bytes:
 
     def download():
         visited = set()
+        reserved_hosts = set()
         current = url
         for hop in range(MAX_REDIRECTS + 1):
             check()
@@ -121,6 +161,21 @@ def fetch_feed(url: str) -> bytes:
                 raise ValueError("Feed redirect loop")
             visited.add(current)
             parts, host, port, addresses = validate_public_url(current, resolved=True)
+            check()
+            if reserve:
+                try:
+                    reserve(host)
+                except HostDeferred as exc:
+                    wait = (exc.until - datetime.now(timezone.utc)).total_seconds()
+                    # A same-feed same-host redirect may wait for its own short
+                    # inter-request gap. Never wait through a publisher cooldown.
+                    if (host_key(host) not in reserved_hosts or wait > HOST_GAP_SECONDS + 0.5
+                            or wait >= deadline - monotonic()):
+                        raise
+                    cancelled.wait(max(0, wait) + 0.01)
+                    check()
+                    reserve(host)
+                reserved_hosts.add(host_key(host))
             check()
             path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
             redirect = None
@@ -140,11 +195,30 @@ def fetch_feed(url: str) -> bytes:
                         if sock is not None:
                             active.append(sock)
                         check()
-                    conn.request("GET", path, headers={"User-Agent": USER_AGENT,
-                                 "Accept": "application/rss+xml, application/atom+xml, text/xml, */*",
-                                 "Accept-Encoding": "identity", "Connection": "close"})
+                    headers = {"User-Agent": USER_AGENT,
+                               "Accept": "application/rss+xml, application/atom+xml, text/xml, */*",
+                               "Accept-Encoding": "identity", "Connection": "close"}
+                    # Validators are scoped to exactly the previously successful URL.
+                    if current == validator_url:
+                        if safe_header(etag, 1024):
+                            headers["If-None-Match"] = etag
+                        if safe_header(last_modified, 128):
+                            headers["If-Modified-Since"] = last_modified
+                    conn.request("GET", path, headers=headers)
                     response = conn.getresponse()
                     check()
+                    retry_at = retry_after(response.getheader("Retry-After"))
+                    if response.status in {429, 503} and retry_at is None:
+                        retry_at = datetime.now(timezone.utc) + timedelta(seconds=60)
+                    if retry_at and (response.status >= 400 or response.status in {301, 302, 303, 307, 308}):
+                        if on_retry:
+                            on_retry(host, retry_at)
+                        raise FeedHTTPError(response.status, retry_at=retry_at, host=host)
+                    if response.status == 304:
+                        if "If-None-Match" not in headers and "If-Modified-Since" not in headers:
+                            raise FeedHTTPError(304)
+                        return FetchResult(304, None, current, safe_header(response.getheader("ETag"), 1024),
+                                           safe_header(response.getheader("Last-Modified"), 128))
                     if response.status in {301, 302, 303, 307, 308}:
                         location = response.getheader("Location")
                         if not location:
@@ -170,7 +244,10 @@ def fetch_feed(url: str) -> bytes:
                         chunk = response.read1(32768)
                         if not chunk:
                             check()
-                            return bytes(data)
+                            result = FetchResult(response.status, bytes(data), current,
+                                                 safe_header(response.getheader("ETag"), 1024),
+                                                 safe_header(response.getheader("Last-Modified"), 128))
+                            return result
                         data.extend(chunk)
                         if len(data) > MAX_FEED_BYTES:
                             raise ValueError("Feed exceeds maximum size")
@@ -208,7 +285,7 @@ def fetch_feed(url: str) -> bytes:
         raise TimeoutError("Feed response deadline exceeded") from None
     if not ok:
         raise result
-    return result
+    return result if metadata else result.payload
 
 
 def _tag_name(tag: str) -> str:
@@ -330,23 +407,39 @@ def parse_feed_with_stats(payload: bytes) -> tuple[list[dict], int]:
 def parse_feed(payload: bytes) -> list[dict]:
     return parse_feed_with_stats(payload)[0]
 
-def collect_source(session: Session, source: Source, *, payload: bytes | None = None) -> CollectionRun:
-    source_id, source_url = source.id, source.url
+def collect_source(session: Session, source: Source, *, payload: bytes | None = None,
+                   scheduled=False, approved_only=False, cooldown=0, probe=False) -> CollectionRun:
+    source_id = source.id
+    recover_stale_runs(session)
+    run_id, token, started = claim_source(session, source_id, scheduled=scheduled,
+                                           approved_only=approved_only, cooldown=cooldown,
+                                           fixture=payload is not None, probe=probe)
+    # Fetch parameters must be captured and the read transaction closed before I/O.
+    source = session.get(Source, source_id, populate_existing=True)
+    source_url = source.url
     publisher = (source.publisher or "").strip().casefold()
-    started = datetime.now(timezone.utc)
-    run = CollectionRun(source_id=source_id, started_at=started, status="running",
-                        found_count=0, inserted_count=0, error_count=0)
-    session.add(run)
-    session.flush()
-    run_id = run.id
+    hints = (None, None, None) if probe else (source.etag, source.last_modified, source.validator_url)
+    bind = session.get_bind()
     session.commit()
+    fetched = None
     try:
-        records, skipped = parse_feed_with_stats(payload if payload is not None else fetch_feed(source_url))
+        if payload is None:
+            fetched = fetch_feed(source_url, metadata=True, etag=hints[0], last_modified=hints[1],
+                                 validator_url=hints[2], reserve=lambda host: reserve_host(bind, host),
+                                 on_retry=lambda host, until: defer_host(bind, host, until))
+            # Compatibility with existing controlled byte fixtures.
+            if isinstance(fetched, bytes):
+                fetched = FetchResult(200, fetched, source_url)
+            records, skipped = ([], 0) if fetched.status == 304 else parse_feed_with_stats(fetched.payload)
+        else:
+            records, skipped = parse_feed_with_stats(payload)
+        source = lock_owned_source(session, source_id, token)
         run = session.get(CollectionRun, run_id)
         run.found_count, run.skipped_count = len(records), skipped
-        # Force a real write transaction before SQLite SAVEPOINTs.
+        if fetched:
+            run.http_status = fetched.status
         session.flush()
-        for item in records:
+        for item in ([] if probe else records):
             existing = session.scalar(select(Article).where(Article.canonical_url == item["url"]))
             if existing is None:
                 candidates = session.scalars(select(Article).where(
@@ -370,16 +463,36 @@ def collect_source(session: Session, source: Source, *, payload: bytes | None = 
                     raise
             else:
                 run.inserted_count += 1
-        run.status = "completed"
+        run.status = "tested" if probe else "completed"
         run.finished_at = datetime.now(timezone.utc)
+        if fetched and not probe:
+            source.validator_url = fetched.url
+            if fetched.status == 304:
+                source.etag = fetched.etag or hints[0]
+                source.last_modified = fetched.last_modified or hints[1]
+            else:
+                source.etag, source.last_modified = fetched.etag, fetched.last_modified
+        if probe:
+            source.lease_token = source.lease_until = None
+        else:
+            finish_source(source, status="completed", finished=run.finished_at)
         session.commit()
         return run
     except Exception as exc:
         session.rollback()
+        if isinstance(exc, LeaseLost):
+            raise
+        if isinstance(exc, FeedHTTPError) and exc.retry_at:
+            defer_host(bind, exc.host, exc.retry_at)
+        source = lock_owned_source(session, source_id, token)
         run = session.get(CollectionRun, run_id)
-        run.status = "failed"
-        run.error_count = 1
-        run.error_kind = f"HTTP_{exc.status}" if isinstance(exc, FeedHTTPError) else type(exc).__name__[:64]
         run.finished_at = datetime.now(timezone.utc)
+        deferred = isinstance(exc, HostDeferred)
+        run.status = "deferred" if deferred else "failed"
+        run.error_count = 0 if deferred else 1
+        run.error_kind = f"HTTP_{exc.status}" if isinstance(exc, FeedHTTPError) else type(exc).__name__[:64]
+        run.http_status = exc.status if isinstance(exc, FeedHTTPError) else (fetched.status if fetched else None)
+        run.retry_after_at = exc.until if deferred else getattr(exc, "retry_at", None)
+        finish_source(source, status=run.status, finished=run.finished_at, retry_at=run.retry_after_at)
         session.commit()
         raise

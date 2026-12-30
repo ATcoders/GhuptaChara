@@ -10,7 +10,7 @@ python -m app.cli collect
 ```
 
 Replace the example URL with a real permission-reviewed feed; see
-[SOURCE_CATALOG.md](SOURCE_CATALOG.md). Collect only by operator action, in the terminal or through the approved-source dashboard control.
+[SOURCE_CATALOG.md](SOURCE_CATALOG.md). Manual collection is the default; the separately configured worker can collect explicitly scheduled approved HTTPS feeds. See PHASE2_COLLECTION.md.
 Use `collect --source-id ID` for one configured feed. The command returns
 a nonzero exit code if any attempted source failed or if no source was found.
 
@@ -24,14 +24,14 @@ The 0002 migration preserves old records; prior unattributed runs remain
 unattributed and missing dates remain unknown until a feed provides them.
 
 ## Limits
-- No full-article fetching, scheduling, automatic source enrollment or paid APIs.
+- No full-article fetching, automatic source enrollment or paid APIs. Scheduling is opt-in.
 - No bypassing access controls or redirect restrictions; use the final
   permission-reviewed HTTPS feed URL when a redirect occurs.
 - 250 parsed entries per feed, max 2 MB; invalid and over-limit entries are counted as skipped (historic counts unknown); old records not currently in the feed may never
   receive a publication timestamp. Historic tracking URL variants aren't merged
   automatically; cross-publisher syndication remains a known limitation.
 - Trusted operator only, isolated network egress, no arbitrary user-provided feed URLs in a public-facing API.
-- SQLite is for one local operator; concurrent writes remain limited.
+- SQLite is for one local operator; use the PostgreSQL Compose deployment for app plus background workers.
 
 ## Research-desk increment (2026-12-30)
 

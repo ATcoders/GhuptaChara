@@ -56,7 +56,7 @@ def feed(*items):
 
 def test_run_visible_during_download_and_same_failed_id(db, monkeypatch):
     ids = []
-    def fail(url):
+    def fail(url, **kwargs):
         with Session(db) as other:
             run = other.scalar(select(CollectionRun))
             assert run and run.status == "running"

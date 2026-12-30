@@ -37,9 +37,7 @@ tables and columns, and returns 503 for an unavailable/outdated schema.
 4. A paused source cannot be collected via the dashboard or CLI. CLI collection
    defaults to existing non-paused sources for backwards compatibility;
    use `python -m app.cli collect --approved-only` to require recorded review.
-5. Do not automate repetitive collections; the web control serializes
-   collection within a process and enforces a one-minute per-feed cooldown.
-   This is not a guarantee of compliance with a publisher's rate limit.
+5. Manual collection remains the default. For approved feeds only, the Phase 2 worker supports explicit opt-in scheduling, shared host cooldowns, and durable database leases. See PHASE2_COLLECTION.md. These controls are not a guarantee of compliance with each publisher's rate limit.
 
 The web UI cannot register arbitrary fetch URLs; trusted CLI registration only.
 Public-address validation now pins the checked numeric address for TCP and
