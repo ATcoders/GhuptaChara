@@ -75,11 +75,16 @@ def reserve(session, keys, window):
     else:
         from sqlalchemy.dialects.sqlite import insert
     for key in sorted(keys):
-        statement = insert(AuthThrottle).values(key=key, window=window, attempts=1)
+        table = AuthThrottle.__table__
+        statement = insert(table).values(key=key, window=window, attempts=1)
+        # Affected-row counts are not portable for ORM/dialect upserts.
+        # RETURNING yields exactly one key on insertion or a permitted update,
+        # and no row if the conflict-update predicate refuses the attempt.
         result = session.execute(statement.on_conflict_do_update(index_elements=["key"],
-            set_={"window": window, "attempts": case((AuthThrottle.window < window, 1), else_=AuthThrottle.attempts+1)},
-            where=(AuthThrottle.window < window) | ((AuthThrottle.window == window) & (AuthThrottle.attempts < ATTEMPTS))))
-        if result.rowcount != 1:
+            set_={"window": window, "attempts": case((table.c.window < window, 1), else_=table.c.attempts+1)},
+            where=(table.c.window < window) | ((table.c.window == window) & (table.c.attempts < ATTEMPTS)))
+            .returning(table.c.key)).scalar_one_or_none()
+        if result != key:
             session.rollback()
             return False
     session.commit()
