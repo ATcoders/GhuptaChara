@@ -13,7 +13,10 @@ from sqlalchemy.orm import Session
 from app.brief import build_brief
 from app.db import make_engine
 from app.db_transfer import copy_database
-from app.models import Article, CollectionRun, Source
+from app.models import Alert, AlertEvidence, Article, CollectionRun, Source, StoryArticle, Watchlist
+from app.monitor import run_analysis
+from app.watchlists import Rules
+from test_phase3 import NOW, seed_burst
 from app.scheduling import CollectionUnavailable, HostDeferred, claim_source, lock_owned_source, finish_source, reserve_host
 from app.collector import collect_source
 
@@ -47,10 +50,15 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path):
             conn.execute(text("""INSERT INTO collection_runs(id,source_id,started_at,finished_at,status,found_count,inserted_count,error_count)
                 VALUES(5,7,'2024-01-02 00:00:00','2024-01-02 00:00:01','completed',1,1,0)"""))
         migrate(sqlite_url, "upgrade", "head")
+        with Session(sqlite) as s:
+            seed_burst(s)
+            assert run_analysis(s, now=NOW)["alerts_created"] == 1
         migrate(target_url, "upgrade", "head")
         migrate(target_url, "check")
         counts = copy_database(sqlite, pg)
-        assert counts["articles"] == counts["sources"] == counts["collection_runs"] == 1
+        assert counts["articles"] == counts["story_articles"] == 13
+        assert counts["sources"] == 7 and counts["collection_runs"] == 1
+        assert counts["watchlists"] == counts["alerts"] == 1 and counts["alert_evidence"] == 10
         with Session(pg) as s:
             assert s.get(Article, 42).canonical_url == "https://example.org/a"
             assert s.get(Source, 7).enabled and not s.get(Source, 7).schedule_enabled
@@ -92,7 +100,23 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path):
             pending = [pool.submit(write, sid) for sid in (7, second.id)]
             assert [x.result(timeout=15) for x in pending] == [1, 1]
         with Session(pg) as s:
-            assert s.scalar(select(func.count()).select_from(Article)) == 3
+            assert s.scalar(select(func.count()).select_from(Article)) == 15
+            assert s.scalar(select(func.count()).select_from(AlertEvidence)) == 10
+            s.add(Watchlist(name="Second watch", rules=Rules(topics=["economy"]).model_dump()))
+            s.commit()
+        analysis_gate = Barrier(2)
+        def analyze():
+            with Session(pg) as s:
+                analysis_gate.wait(timeout=5)
+                return run_analysis(s, now=NOW)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            pending = [pool.submit(analyze) for _ in range(2)]
+            results = [x.result(timeout=20) for x in pending]
+        assert sum(x["processed"] for x in results) == 2
+        assert sum(x["alerts_created"] for x in results) == 1
+        with Session(pg) as s:
+            assert s.scalar(select(func.count()).select_from(StoryArticle)) == 15
+            assert s.scalar(select(func.count()).select_from(Alert)) == 2
         barrier = Barrier(2)
         def reserve():
             barrier.wait(timeout=5)

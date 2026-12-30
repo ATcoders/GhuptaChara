@@ -55,10 +55,10 @@ The following supersedes the old development milestones for subsequent work.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Defect remediation and full-corpus evidence-backed reports | Merged (PR #19); real database/live source pilot pending |
-| 2 | Scheduler, conditional feed fetching, source management, worker health | Review candidate; local tests and all six GitHub CI jobs passed |
-| 3 | Event stories, watchlists, evidence-threshold alerts | Not started |
+| 2 | Scheduler, conditional feed fetching, source management, worker health | Merged (PR #20); local tests and all six GitHub CI jobs passed |
+| 3 | Event stories, watchlists, evidence-threshold alerts | Review candidate; see verification in pull request |
 | 4 | Analyst workflow, credibility, audit history, roles and CSRF/rate limits | Not started (baseline research desk retained) |
 | 5 | Hindi/Hinglish, independent model evaluation, permitted connectors | Not started |
 | 6 | Visual evidence explorer, map and graph, image checks | Not started |
 
-See [Phase 1 audit and verification](docs/PHASE1_AUDIT.md) and [Phase 2 setup and verification](docs/PHASE2_COLLECTION.md).
+See [Phase 1 audit and verification](docs/PHASE1_AUDIT.md) [Phase 2 setup and verification](docs/PHASE2_COLLECTION.md), and [Phase 3 monitoring desk](docs/PHASE3_MONITOR.md).

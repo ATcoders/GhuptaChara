@@ -31,7 +31,7 @@ Open http://127.0.0.1:8000/dashboard. Migration 0004 backfills topic, tone and l
 
 ## Phase 2: optional collection worker
 
-Manual mode is unchanged. Upgrade to 0005, record permission and explicitly schedule sources. For the separate PostgreSQL database, migration, web and worker Compose services, exact CLI commands and offline SQLite-to-PostgreSQL backup transfer, follow [Phase 2 setup](docs/PHASE2_COLLECTION.md). Never start multiple SQLite writers.
+Manual mode is unchanged. Upgrade to the current migration head, record permission and explicitly schedule sources. For the separate PostgreSQL database, migration, web and worker Compose services, exact CLI commands and offline SQLite-to-PostgreSQL backup transfer, follow [Phase 2 setup](docs/PHASE2_COLLECTION.md). Never start multiple SQLite writers.
 
 ## Behind an HTTPS reverse proxy
 
@@ -40,3 +40,7 @@ Set GC_PUBLIC_ORIGIN in .env to your exact external HTTPS origin
 Restart the application (recreate the app service for Compose).
 Do not use the internal HTTP URL or a wildcard. The write guard continues to
 enforce authentication and CSRF. See docs/SECURITY.md.
+
+## Phase 3: monitoring desk
+
+Follow [Phase 3 setup](docs/PHASE3_MONITOR.md) for additive migration 0006, watchlist CLI, story analysis and the alert inbox. After manual collection run `python -m app.monitor run --drain`, then visit http://127.0.0.1:8000/monitor.

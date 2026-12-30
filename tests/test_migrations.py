@@ -56,3 +56,41 @@ def test_phase2_upgrade_preserves_review_and_does_not_schedule(tmp_path):
         assert db.execute("SELECT COUNT(*) FROM collection_runs").fetchone()[0] == 4
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0004"
+
+
+def test_phase3_upgrade_preserves_previous_data(tmp_path):
+    import shutil
+    from sqlalchemy.orm import Session
+    from app.db import make_engine
+    from app.models import Article, Source, ResearchCase
+    from app.monitor import run_analysis
+    from datetime import date
+    path = tmp_path / "phase2.db"
+    env = {**os.environ, "GC_DATABASE_URL": f"sqlite:///{path}"}
+    def migrate(*args):
+        subprocess.run([sys.executable, "-m", "alembic", *args], env=env, check=True, capture_output=True, text=True)
+    migrate("upgrade", "0005")
+    engine = make_engine(env["GC_DATABASE_URL"])
+    with Session(engine) as s:
+        src = Source(name="Legacy", url="https://example.org/rss")
+        s.add(src)
+        s.flush()
+        s.add(Article(source_id=src.id, title="Trade agreement", canonical_url="https://example.org/old"))
+        s.add(ResearchCase(title="Legacy case", question="Question", hypothesis="Hypothesis",
+                           query="trade", as_of=date(2024, 1, 1), days=7))
+        s.commit()
+    engine.dispose()
+    copied = tmp_path / "phase3-copy.db"
+    shutil.copy2(path, copied)
+    env["GC_DATABASE_URL"] = f"sqlite:///{copied}"
+    migrate("upgrade", "head")
+    migrate("check")
+    engine = make_engine(env["GC_DATABASE_URL"])
+    with Session(engine) as s:
+        assert s.get(Article, 1).title == "Trade agreement"
+        assert s.get(ResearchCase, 1).title == "Legacy case"
+        assert run_analysis(s)["processed"] == 1
+    engine.dispose()
+    with sqlite3.connect(path) as con:
+        assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0005"
+        assert not con.execute("SELECT name FROM sqlite_master WHERE name='stories'").fetchone()

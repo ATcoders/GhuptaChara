@@ -11,6 +11,7 @@ from app.collector import collect_source
 from app.brief import source_health
 from app.db import engine
 from app.models import Source
+from app.monitor import run_analysis
 from app.scheduling import CollectionUnavailable, HostDeferred, LeaseLost, due_source_ids, recover_stale_runs
 
 log = logging.getLogger("ghuptachara.worker")
@@ -43,6 +44,9 @@ def run_once(factory, *, limit=100, stop=None):
     result["flagged_sources"] = len(flagged)
     for source in flagged:
         log.info("health source=%s flags=%s", source["id"], ",".join(source["health_flags"]))
+    if stop is None or not stop.is_set():
+        with factory() as session:
+            result["analysis"] = run_analysis(session)
     return result
 
 

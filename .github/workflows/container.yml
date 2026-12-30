@@ -21,6 +21,8 @@ jobs:
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/ready | grep ready
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/research | grep "Research desk"
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/research/cases
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/monitor | grep "Monitoring desk"
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/monitor/status
 
       - if: always()
         run: docker logs gc-test || true

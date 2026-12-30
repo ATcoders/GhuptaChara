@@ -10,10 +10,12 @@ from app.api import get_session, router
 from app.models import Article, ArticleMention, ArticleTopic, CollectionRun, HostThrottle, ResearchCase, ResearchEvidence, ResearchSnapshot, Source
 from app.research import router as research_router
 from app.source_admin import router as source_admin_router
+from app.monitor_api import router as monitor_router
+from app.models import AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence
 from app.config import settings
 from app.origin import write_origin_allowed
 
-app = FastAPI(title=settings.app_name, version="0.4.0")
+app = FastAPI(title=settings.app_name, version="0.5.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
@@ -22,7 +24,8 @@ def health() -> dict[str, str]:
 @app.get("/ready")
 def readiness(session=Depends(get_session)):
     try:
-        for model in (Source, Article, ArticleTopic, ArticleMention, CollectionRun, HostThrottle, ResearchCase, ResearchEvidence, ResearchSnapshot):
+        for model in (Source, Article, ArticleTopic, ArticleMention, CollectionRun, HostThrottle, ResearchCase, ResearchEvidence, ResearchSnapshot,
+                      AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence):
             session.execute(select(model).limit(0))
     except SQLAlchemyError:
         return JSONResponse({"status": "not_ready", "detail": "Database unavailable or schema outdated; run migrations."}, status_code=503)
@@ -36,6 +39,7 @@ def root() -> dict[str, str]:
 app.include_router(router)
 app.include_router(research_router)
 app.include_router(source_admin_router)
+app.include_router(monitor_router)
 
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():
@@ -44,6 +48,10 @@ def dashboard():
 @app.get("/research", include_in_schema=False)
 def research_desk():
     return analyst_page("research.html")
+
+@app.get("/monitor", include_in_schema=False)
+def monitoring_desk():
+    return analyst_page("monitor.html")
 
 def analyst_page(filename):
     path = Path(__file__).with_name(filename)

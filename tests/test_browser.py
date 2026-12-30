@@ -160,3 +160,65 @@ def test_desktop_and_mobile_analyst_flow(tmp_path):
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait()
+
+
+def test_monitor_desktop_and_mobile(tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+    from test_phase3 import NOW, EXCERPT, add, seed_burst
+    from app.models import Source
+    from app.monitor import run_analysis
+    db_url = f"sqlite:///{tmp_path / 'monitor-browser.db'}"
+    engine = make_engine(db_url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        _, ids = seed_burst(s)
+        add(s, s.get(Source, ids[0]), "India coastal trade ministers approve tariff agreement", NOW, "story1", EXCERPT)
+        add(s, s.get(Source, ids[1]), "India coastal trade ministers approve tariff agreement today", NOW, "story2", EXCERPT)
+        s.commit()
+        run_analysis(s, now=NOW)
+    engine.dispose()
+    with socket.socket() as soc:
+        soc.bind(("127.0.0.1", 0))
+        port = soc.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    password = "test-only-" + "b"*32
+    env = {**os.environ, "GC_DATABASE_URL": db_url, "GC_ACCESS_TOKEN": password, "GC_PRODUCTION": "true"}
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+                               "--port", str(port)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                if httpx.get(url+"/health", timeout=.5, trust_env=False).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(.1)
+        else:
+            pytest.fail("Server did not start")
+        assert httpx.get(url+"/monitor", trust_env=False).status_code == 401
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("GC_CHROMIUM_PATH"), headless=True)
+            for viewport in ({"width":1366,"height":900}, {"width":390,"height":844}):
+                context = browser.new_context(viewport=viewport, http_credentials={"username":"analyst","password":password})
+                page = context.new_page()
+                errors = []
+                page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+                page.goto(url+"/monitor")
+                expect(page.get_by_role("heading", name="Monitoring desk")).to_be_visible()
+                page.get_by_role("button",name="Read story evidence").first.click()
+                expect(page.locator("#detail a", has_text="Original source").first).to_be_visible()
+                page.get_by_role("button",name="Watchlists",exact=True).click()
+                page.get_by_role("button",name="Inspect watchlist matches").click()
+                expect(page.locator("#detail-status")).to_contain_text("evidence records")
+                page.get_by_role("button",name="Alert inbox").click()
+                page.get_by_role("button",name="Inspect alert evidence").click()
+                expect(page.locator("#detail")).to_contain_text("Frozen rule")
+                page.get_by_role("button",name="Baseline evidence").click()
+                expect(page.locator("#detail-status")).to_have_text("Showing 1–3 of 3 evidence records")
+                expect(page.locator("#detail a",has_text="Original source")).to_have_count(3)
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert errors == []
+                context.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

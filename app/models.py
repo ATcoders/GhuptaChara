@@ -156,3 +156,88 @@ class ResearchSnapshot(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class Story(Base):
+    __tablename__ = "stories"
+    __table_args__ = (Index("ix_stories_event", "date_basis", "anchor_event_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    anchor_article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), unique=True, nullable=False)
+    anchor_title: Mapped[str] = mapped_column(String(1000), nullable=False)
+    anchor_event_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    date_basis: Mapped[str] = mapped_column(String(16), nullable=False)
+    anchor_tokens: Mapped[list] = mapped_column(JSON, nullable=False)
+    anchor_topics: Mapped[list] = mapped_column(JSON, nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    latest_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+
+
+class StoryToken(Base):
+    __tablename__ = "story_tokens"
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(80), primary_key=True, index=True)
+
+
+class StoryArticle(Base):
+    __tablename__ = "story_articles"
+    __table_args__ = (Index("ix_story_articles_copy", "story_id", "copy_key"),
+                      Index("ix_story_articles_headline", "story_id", "headline_key"))
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"), index=True, nullable=False)
+    similarity_bp: Mapped[int] = mapped_column(Integer, nullable=False)
+    copy_key: Mapped[str | None] = mapped_column(String(64))
+    headline_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    similar_article_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id"))
+    copy_reason: Mapped[str | None] = mapped_column(String(48))
+    candidate_limited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+
+
+class Watchlist(Base):
+    __tablename__ = "watchlists"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    rules: Mapped[dict] = mapped_column(JSON, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    last_evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    assessment: Mapped[dict | None] = mapped_column(JSON)
+    burst_active: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    last_burst_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    __table_args__ = (Index("ix_alerts_watchlist_created", "watchlist_id", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    watchlist_id: Mapped[int] = mapped_column(ForeignKey("watchlists.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rule_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    metrics: Mapped[dict] = mapped_column(JSON, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AlertEvidence(Base):
+    __tablename__ = "alert_evidence"
+    __table_args__ = (Index("ix_alert_evidence_period", "alert_id", "period"),)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"), primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    period: Mapped[str] = mapped_column(String(16), nullable=False)
+    bucket: Mapped[int | None] = mapped_column(Integer)
+    included: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id"))
+    exclusion: Mapped[str | None] = mapped_column(String(48))
+    publisher_group: Mapped[str | None] = mapped_column(String(200))
+    captured_article: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+class AnalysisState(Base):
+    """Singleton transaction lock; does not block collection network I/O."""
+    __tablename__ = "analysis_state"
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

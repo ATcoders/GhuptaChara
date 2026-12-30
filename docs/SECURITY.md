@@ -39,3 +39,5 @@ The test simulates an HTTPS browser Origin with an HTTP internal backend and
 verifies real authenticated dossier creation, plus malicious-origin failure
 cases. The operator's actual reverse proxy/TLS certificate configuration
 was not available for verification.
+
+Phase 3 adds read-only monitoring endpoints and a CSP-protected monitoring desk. Watchlist changes and alert acknowledgement use a trusted local operator CLI; no new browser write endpoints or outbound webhook requests are enabled. Collected text is rendered as text, and source links are restricted to HTTP(S) without credentials in the monitoring desk.
