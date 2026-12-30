@@ -163,13 +163,17 @@ def test_page_denied_never_requested_and_success_change(db, monkeypatch):
     seen = []
     deny = True
     page = NEW
+    unchanged = False
     def fetch(url, **options):
         seen.append(url)
         assert not options["allow_redirects"]
         if url.endswith("/robots.txt"):
             rule = b"Disallow: /notices" if deny else b"Allow: /notices"
             return collector.FetchResult(200, b"User-agent: *\n" + rule, url)
-        return collector.FetchResult(200, page, url)
+        if unchanged:
+            assert options["etag"] == '"notice-v1"'
+            return collector.FetchResult(304, None, url)
+        return collector.FetchResult(200, page, url, etag='"notice-v1"')
     monkeypatch.setattr(collector, "fetch_feed", fetch)
     monkeypatch.setattr(collector, "sleep", lambda _: None)
     with Session(db) as s:
@@ -189,6 +193,12 @@ def test_page_denied_never_requested_and_success_change(db, monkeypatch):
         run = collector.collect_source(s, src)
         assert run.page_changed is True and run.inserted_count == 1
         assert s.scalar(select(func.count(DiscoveryRecord.id))) == 2
+        previous_hash = run.page_fingerprint
+        unchanged = True
+        reset_cooldown(s, src)
+        run = collector.collect_source(s, src)
+        assert run.http_status == 304 and run.page_changed is False and run.page_fingerprint == previous_hash
+        assert run.inserted_count == 0
 
 
 def test_register_requires_review(monkeypatch, db):
