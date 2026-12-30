@@ -55,7 +55,7 @@ The following supersedes the old development milestones for subsequent work.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Defect remediation and full-corpus evidence-backed reports | Merged (PR #19); real database/live source pilot pending |
-| 2 | Scheduler, conditional feed fetching, source management, worker health | Review candidate; local tests passed, remote PostgreSQL/Compose CI pending |
+| 2 | Scheduler, conditional feed fetching, source management, worker health | Review candidate; local tests and all six GitHub CI jobs passed |
 | 3 | Event stories, watchlists, evidence-threshold alerts | Not started |
 | 4 | Analyst workflow, credibility, audit history, roles and CSRF/rate limits | Not started (baseline research desk retained) |
 | 5 | Hindi/Hinglish, independent model evaluation, permitted connectors | Not started |

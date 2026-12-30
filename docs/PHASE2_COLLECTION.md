@@ -182,8 +182,6 @@ python -m ruff check app tests migrations
 python -m alembic check
 ```
 
-Real PostgreSQL and Compose acceptance runs are configured in GitHub Actions.
-The local runner lacks PostgreSQL server and Docker; see the pull request CI
-for remote results. Tests use synthetic records and controlled HTTP responses.
+Real PostgreSQL and Compose acceptance ran in GitHub Actions at code commit d3683d3788e0ebb44e6200537522b620e27e5e39: all six jobs passed (Python 3.11, Python 3.12 including scale, Chromium, real PostgreSQL migration/transfer and concurrent claims/host reservation, SQLite container smoke and PostgreSQL Compose app/worker smoke). The local runner lacks PostgreSQL server and Docker; these particular checks were verified remotely. Tests use synthetic records and controlled HTTP responses.
 Live publishers, actual operator data and stricter source-specific rate limits
 are not certified. No claim of agency production readiness or field accuracy.
