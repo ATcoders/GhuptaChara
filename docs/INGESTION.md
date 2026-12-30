@@ -10,7 +10,7 @@ python -m app.cli collect
 ```
 
 Replace the example URL with a real permission-reviewed feed; see
-[SOURCE_CATALOG.md](SOURCE_CATALOG.md). Collect only by operator action.
+[SOURCE_CATALOG.md](SOURCE_CATALOG.md). Collect only by operator action, in the terminal or through the approved-source dashboard control.
 Use `collect --source-id ID` for one configured feed. The command returns
 a nonzero exit code if any attempted source failed or if no source was found.
 
@@ -30,7 +30,18 @@ unattributed and missing dates remain unknown until a feed provides them.
 - 250 items per feed, max 2 MB; old records not currently in the feed may never
   receive a publication timestamp. Historic tracking URL variants aren't merged
   automatically; cross-publisher syndication remains a known limitation.
-- Preflight DNS checking is not full DNS-rebinding protection: trusted operator
-  only, isolated network egress, no arbitrary user-provided feed URLs in a
-  public-facing API.
+- Trusted operator only, isolated network egress, no arbitrary user-provided feed URLs in a public-facing API.
 - SQLite is for one local operator; concurrent writes remain limited.
+
+## Research-desk increment (2026-12-30)
+
+The source registry and dashboard now support permission review and manual
+collection from approved, registered HTTPS feeds. CLI registration remains
+local/trusted. Use `collect --approved-only` to restrict CLI collection to
+approved feeds; paused feeds are excluded.
+
+The previous DNS preflight-only gap is addressed by connecting to a validated
+numeric address and retaining HTTPS hostname verification. Redirects remain
+refused; uncompressed responses and bounded XML are required. This is not
+a substitute for production egress controls or an independent security review.
+The live publisher network tests remain outstanding.

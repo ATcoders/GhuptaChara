@@ -145,7 +145,7 @@ def test_analyst_api_search_health_and_exports(db):
 
     app.dependency_overrides[get_session] = override
     try:
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://localhost") as client:
             params = {"as_of": AS_OF.isoformat(), "days": 7}
             brief = client.get("/api/v1/brief", params=params).json()
             report = client.get("/api/v1/export.json", params=params)

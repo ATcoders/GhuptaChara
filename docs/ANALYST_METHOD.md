@@ -65,3 +65,11 @@ research tool, not an agency intelligence assessment or prediction engine.
   and governance review.
 
 No data is collected from private social channels or individual profiles.
+
+## Research desk increment
+
+The research lifecycle now has a dedicated saved dossier workspace, explicit
+hypothesis and evidence assessment, alternative explanations, human confidence
+rationale and frozen exportable reviews. Source registry approval and
+publisher grouping are operator-entered, not independently validated.
+See [research desk](RESEARCH_DESK.md) for methodology, controls and evaluation.

@@ -14,10 +14,10 @@ TOPICS = {
     "economy": {"inflation", "trade", "tariff", "tariffs", "economy", "economic", "exports", "imports",
                 "supply chain", "shipping", "recession"},
     "technology": {"technology", "artificial intelligence", "semiconductor", "semiconductors",
-                   "cyber", "chip", "chips", "cybersecurity", "data center"},
-    "climate": {"climate", "emissions", "flood", "flooding", "drought", "renewable", "warming"},
-    "energy": {"oil", "natural gas", "energy", "opec", "electricity", "lng"},
-    "humanitarian": {"humanitarian", "refugee", "refugees", "displacement", "food aid", "famine"},
+                   "cyber", "computer chip", "chip shortage", "chip production", "chip exports", "cybersecurity", "data center", "data centers"},
+    "climate": {"climate", "emissions", "flood", "flooding", "drought", "renewable", "warming", "pollution"},
+    "energy": {"oil", "natural gas", "energy", "opec", "electricity", "lng", "gas demand"},
+    "humanitarian": {"humanitarian", "refugee", "refugees", "displacement", "food aid", "famine", "emergency shelter", "emergency shelters", "drought relief"},
 }
 POSITIVE = {"agreement", "peace", "growth", "improve", "recovery", "cooperation", "success"}
 NEGATIVE = {"war", "attack", "crisis", "decline", "threat", "violence", "disaster"}
@@ -37,13 +37,15 @@ def analyze(title: str, summary: str, source_url: str) -> Analysis:
     """A transparent keyword baseline, not a trained sentiment or fact-checking model."""
     if urlsplit(source_url).scheme not in {"http", "https"} or not urlsplit(source_url).hostname:
         raise ValueError("Valid source URL required")
-    tokens = re.findall(r"[a-z]+", f"{title} {summary}".lower())
-    words = set(tokens)
-    phrases = {" ".join(tokens[i:i + 2]) for i in range(len(tokens) - 1)}
+    token_lists = [re.findall(r"[a-z]+", text.lower()) for text in (title, summary)]
+    words = {word for tokens in token_lists for word in tokens}
+    phrases = {" ".join(tokens[i:i + 2]) for tokens in token_lists for i in range(len(tokens) - 1)}
     matches = {topic: (words | phrases) & terms for topic, terms in TOPICS.items()}
+    if "security deposit" in phrases and matches["security"] == {"security"}:
+        matches["security"].clear()
     topics = tuple(sorted(topic for topic, found in matches.items() if found))
     pos, neg = len(words & POSITIVE), len(words & NEGATIVE)
-    sentiment = "positive" if pos > neg else "negative" if neg > pos else "neutral"
+    sentiment = "mixed" if pos and neg else "positive" if pos else "negative" if neg else "neutral"
     evidence = tuple(sorted(set().union(*matches.values(), words & POSITIVE, words & NEGATIVE)))
     return Analysis(title, source_url, urlsplit(source_url).hostname or "", topics, sentiment, pos, neg, evidence)
 

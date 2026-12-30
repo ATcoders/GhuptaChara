@@ -34,3 +34,16 @@ English-language geopolitical monitoring initially, designed to support other do
 
 See the [method and acceptance gates](docs/ANALYST_METHOD.md) and
 [audit results](docs/QA_AUDIT.md) for detailed evidence.
+
+
+## Research desk increment, 2026-12-30
+
+- [x] Saved analyst dossiers, hypothesis/evidence assessment, uncertainty and frozen reports.
+- [x] Publisher-group provenance, permission review and manual dashboard collection controls.
+- [x] Equal-weight publisher/feed comparison, coverage diagnostics and lexical mention explorer.
+- [x] Pin validated TCP destination; preserve TLS hostname verification; local-host and same-origin protections.
+- [x] Controlled topic benchmark and reusable labeled-dataset evaluator.
+- [ ] Live publisher retrieval, archival coverage and genuinely independent annotated benchmark.
+- [ ] Production security audit, multi-user roles, audit logs, retention and load testing.
+
+See [research desk](docs/RESEARCH_DESK.md), [acceptance audit](docs/RESEARCH_QA.md) and issue #17.
