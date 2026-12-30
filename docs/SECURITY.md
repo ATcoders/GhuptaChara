@@ -7,3 +7,35 @@ Only trusted operators may configure RSS sources using the CLI. DNS checks alone
 Remaining requirements before commercial deployment: independent penetration testing, rate limiting, secret rotation, identity management, source licensing review, backup/restore verification and network-level egress controls.
 
 Phase 2 retains all fetch safeguards and scopes validators to the exact URL; durable source leases and shared host cooldowns apply to both scheduled and manual collectors. Scheduling requires explicitly reviewed, enabled HTTPS sources. Deploy multiple writers only with PostgreSQL. No new public write endpoints were introduced; source scheduling is trusted CLI only.
+
+## HTTPS reverse proxy and CSRF
+
+If TLS terminates upstream and the app receives HTTP, set the **exact single**
+browser-facing HTTPS origin using the trusted environment configuration, e.g.:
+
+```dotenv
+GC_PUBLIC_ORIGIN=https://intelligence.example
+```
+
+Use the actual host and optional nondefault HTTPS port, no application path,
+query, credentials or wildcard. Restart/recreate the app after changing it.
+The setting requires a GC_ACCESS_TOKEN at least 32 characters. Both Compose
+files pass it from .env when set. If unset, the existing ASGI-request origin
+comparison applies; unauthenticated use remains loopback-only.
+
+The configured origin takes precedence over the backend HTTP scheme and
+internal host. Non-read requests still require one X-GC-Write: 1 header and,
+when provided by the browser, exactly one matching Origin. Cross-site
+Sec-Fetch-Site, missing write header, unrelated origins, wrong schemes/ports
+and malformed/duplicate Origins are rejected. Non-browser clients may omit
+Origin but still need authentication and the explicit write header. The app
+does not enable CORS or use untrusted Forwarded/X-Forwarded-* values to expand
+the allowed origin. Keep the backend inaccessible from the public network;
+configure the proxy to terminate TLS and forward the intended host, and
+restrict Uvicorn's forwarded-header trust to the actual proxy IPs if used.
+Do not use a wildcard allowed origin or wildcard forwarded proxy trust.
+
+The test simulates an HTTPS browser Origin with an HTTP internal backend and
+verifies real authenticated dossier creation, plus malicious-origin failure
+cases. The operator's actual reverse proxy/TLS certificate configuration
+was not available for verification.

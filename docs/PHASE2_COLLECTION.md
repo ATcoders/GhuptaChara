@@ -185,3 +185,19 @@ python -m alembic check
 Real PostgreSQL and Compose acceptance ran in GitHub Actions at code commit d3683d3788e0ebb44e6200537522b620e27e5e39: all six jobs passed (Python 3.11, Python 3.12 including scale, Chromium, real PostgreSQL migration/transfer and concurrent claims/host reservation, SQLite container smoke and PostgreSQL Compose app/worker smoke). The local runner lacks PostgreSQL server and Docker; these particular checks were verified remotely. Tests use synthetic records and controlled HTTP responses.
 Live publishers, actual operator data and stricter source-specific rate limits
 are not certified. No claim of agency production readiness or field accuracy.
+
+## HTTPS reverse proxy compatibility fix
+
+The earlier same-origin check failed valid HTTPS writes when the app received
+HTTP internally. The regression reproduced a 403 before the fix. Configure
+GC_PUBLIC_ORIGIN to the exact browser-facing HTTPS origin; both Compose files
+pass the optional environment variable through. The existing explicit
+X-GC-Write guard and authentication remain required. Unrelated origins, HTTP
+downgrades, different ports, duplicate/malformed origins, spoofed forwarded
+headers and cross-site fetch metadata are rejected. Non-browser clients retain
+the explicit-header contract. See SECURITY.md for deployment details. The
+actual user's reverse-proxy service was not available for live testing.
+
+Final local rerun including the proxy fix: **89 passed, 1 skipped**
+(dedicated PostgreSQL service only), browser and 100k scale enabled;
+Ruff and Alembic check clean. No Phase 3 work was performed.

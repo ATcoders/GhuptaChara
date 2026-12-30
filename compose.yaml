@@ -6,6 +6,7 @@ services:
     environment:
       GC_ACCESS_TOKEN: ${GC_ACCESS_TOKEN:?Set a random access token}
       GC_PRODUCTION: "true"
+      GC_PUBLIC_ORIGIN: "${GC_PUBLIC_ORIGIN:-}"
     volumes:
       - data:/data
     restart: unless-stopped

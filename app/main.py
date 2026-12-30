@@ -11,6 +11,7 @@ from app.models import Article, ArticleMention, ArticleTopic, CollectionRun, Hos
 from app.research import router as research_router
 from app.source_admin import router as source_admin_router
 from app.config import settings
+from app.origin import write_origin_allowed
 
 app = FastAPI(title=settings.app_name, version="0.4.0")
 
@@ -52,8 +53,8 @@ def analyst_page(filename):
               "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
     return FileResponse(path, headers={"Content-Security-Policy": policy})
 
-if settings.production and len(settings.access_token) < 32:
-    raise RuntimeError("Production requires GC_ACCESS_TOKEN of at least 32 characters")
+if (settings.production or settings.public_origin) and len(settings.access_token) < 32:
+    raise RuntimeError("Production or configured public origin requires GC_ACCESS_TOKEN of at least 32 characters")
 
 @app.middleware("http")
 async def security(request: Request, call_next):
@@ -73,9 +74,13 @@ async def security(request: Request, call_next):
         if not valid:
             return JSONResponse({"detail": "Authentication required"}, status_code=401, headers={"WWW-Authenticate": 'Basic realm="GhuptaChara"'})
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
-        origin = request.headers.get("origin")
-        expected_origin = f"{request.url.scheme}://{request.url.netloc}"
-        if request.headers.get("X-GC-Write") != "1" or (origin is not None and origin != expected_origin):
+        # The operator-configured browser-facing origin overrides the internal
+        # transport scheme/host. Do not infer trust from client-supplied
+        # Forwarded or X-Forwarded-* headers. When unset, use the ASGI origin.
+        expected_origin = settings.public_origin or f"{request.url.scheme}://{request.url.netloc}"
+        if (request.headers.getlist("X-GC-Write") != ["1"]
+                or "cross-site" in request.headers.getlist("Sec-Fetch-Site")
+                or not write_origin_allowed(request.headers.getlist("origin"), expected_origin)):
             return JSONResponse({"detail": "Same-origin write request required"}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
