@@ -21,7 +21,7 @@ def test_collection_to_dashboard(tmp_path):
             yield session
     app.dependency_overrides[get_session] = override
     try:
-        client = TestClient(app)
+        client = TestClient(app, base_url="http://localhost")
         assert client.get("/dashboard").status_code == 200
         assert len(client.get("/api/v1/articles").json()) == 1
         report = client.get("/api/v1/overview").json()

@@ -2,26 +2,50 @@ import base64
 import hashlib
 from pathlib import Path
 from secrets import compare_digest
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
-from app.api import router
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from app.api import get_session, router
+from app.models import Article, CollectionRun, ResearchCase, ResearchEvidence, ResearchSnapshot, Source
+from app.research import router as research_router
+from app.source_admin import router as source_admin_router
 from app.config import settings
 
-app = FastAPI(title=settings.app_name, version="0.1.0")
+app = FastAPI(title=settings.app_name, version="0.2.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "ghuptachara"}
 
+@app.get("/ready")
+def readiness(session=Depends(get_session)):
+    try:
+        for model in (Source, Article, CollectionRun, ResearchCase, ResearchEvidence, ResearchSnapshot):
+            session.execute(select(model).limit(0))
+    except SQLAlchemyError:
+        return JSONResponse({"status": "not_ready", "detail": "Database unavailable or schema outdated; run migrations."}, status_code=503)
+    return {"status": "ready"}
+
+
 @app.get("/")
 def root() -> dict[str, str]:
-    return {"name": settings.app_name, "status": "foundation", "docs": "/docs"}
+    return {"name": settings.app_name, "status": "analyst-pilot", "dashboard": "/dashboard", "docs": "/docs"}
 
 app.include_router(router)
+app.include_router(research_router)
+app.include_router(source_admin_router)
 
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():
-    path = Path(__file__).with_name("dashboard.html")
+    return analyst_page("dashboard.html")
+
+@app.get("/research", include_in_schema=False)
+def research_desk():
+    return analyst_page("research.html")
+
+def analyst_page(filename):
+    path = Path(__file__).with_name(filename)
     script = path.read_text(encoding="utf-8").split("<script>", 1)[1].split("</script>", 1)[0]
     digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
     policy = (f"default-src 'self'; script-src 'sha256-{digest}'; style-src 'self' 'unsafe-inline'; "
@@ -33,6 +57,9 @@ if settings.production and len(settings.access_token) < 32:
 
 @app.middleware("http")
 async def security(request: Request, call_next):
+    # Unauthenticated dev use is deliberately loopback-only. Prevent browser DNS rebinding.
+    if not settings.access_token and request.url.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        return JSONResponse({"detail": "Unauthenticated mode is restricted to local hosts"}, status_code=403)
     if settings.access_token and request.url.path != "/health":
         authorization = request.headers.get("authorization", "")
         valid = False
@@ -45,6 +72,11 @@ async def security(request: Request, call_next):
                 pass
         if not valid:
             return JSONResponse({"detail": "Authentication required"}, status_code=401, headers={"WWW-Authenticate": 'Basic realm="GhuptaChara"'})
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        expected_origin = f"{request.url.scheme}://{request.url.netloc}"
+        if request.headers.get("X-GC-Write") != "1" or (origin is not None and origin != expected_origin):
+            return JSONResponse({"detail": "Same-origin write request required"}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"

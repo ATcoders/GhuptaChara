@@ -15,3 +15,14 @@ for the full workflow, limitations and validation gates.
 
 The topic edge-case tests are curated fixtures, not an independent benchmark.
 A trained local model requires a labeled benchmark and further evaluation.
+
+## Research desk increment
+
+Keyword tone now distinguishes mixed language; a title/excerpt boundary
+cannot create a phrase match. The curated 30-item development set
+(`evaluation/curated_topics.jsonl`) and `python -m app.evaluate` expose
+multi-label metrics and errors. The set helped refine ambiguous keyword
+matches and plural/phrase variants. It is not a held-out benchmark.
+Publisher-balanced share, geographic/institutional mentions, textual
+co-occurrence, data-quality diagnostics and evidence dossiers are documented
+in [RESEARCH_DESK.md](RESEARCH_DESK.md).

@@ -22,9 +22,12 @@ Python 3.11+, FastAPI, SQLAlchemy + SQLite for local development (migration path
 See [ROADMAP.md](ROADMAP.md) and GitHub Issues. Each phase needs working code, tests and verification before it is marked complete.
 
 ## Status
-**Analyst pilot:** manual RSS/Atom, UTC date-aware coverage, source health,
+**Analyst pilot:** manual approved-source collection, UTC date-aware coverage, source health,
 matched-source comparisons, evidence-linked briefs, related-headline review,
 search/pagination, CSV and JSON exports, single-operator authentication.
+Research dossiers, evidence matrices, frozen reviews, publisher-balanced analytics,
+coverage diagnostics and geographic/institutional mention exploration are available.
+See [research desk](docs/RESEARCH_DESK.md) and [increment audit](docs/RESEARCH_QA.md).
 See [setup](SETUP.md), [analyst method](docs/ANALYST_METHOD.md),
 [source onboarding](docs/SOURCE_CATALOG.md) and [audit results](docs/QA_AUDIT.md).
 No paid API or social-account automation. Not a production agency release:

@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+import ssl
+import http.client
+from time import monotonic
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
@@ -10,7 +13,6 @@ from urllib.parse import parse_qsl, urlencode, urlunsplit
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
-import httpx
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -19,39 +21,105 @@ from app.models import Article, CollectionRun, Source
 
 MAX_FEED_BYTES = 2_000_000
 MAX_ENTRIES = 250
-USER_AGENT = "GhuptaChara/0.1 (public RSS reader)"
+USER_AGENT = "GhuptaChara/0.2 (public RSS reader)"
 
-def validate_public_url(url: str) -> str:
+def resolve_public_url(url: str):
+    """Resolve once; all answers must be globally routable."""
+    if len(url) > 2048 or any(ord(c) <= 32 for c in url):
+        raise ValueError("Invalid feed URL")
     parts = urlsplit(url)
     if parts.scheme not in ("https", "http") or not parts.hostname or parts.username or parts.password:
         raise ValueError("A public HTTP(S) URL is required")
-    if parts.port not in (None, 80, 443):
-        raise ValueError("Nonstandard ports are not permitted")
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    if port != (443 if parts.scheme == "https" else 80):
+        raise ValueError("Nonstandard port is not permitted")
     host = parts.hostname.rstrip(".").lower()
-    if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
         raise ValueError("Private host is not permitted")
     try:
         addresses = [ipaddress.ip_address(host)]
     except ValueError:
-        addresses = [ipaddress.ip_address(result[4][0]) for result in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)]
-    if not addresses or any(not addr.is_global for addr in addresses):
+        addresses = [ipaddress.ip_address(result[4][0]) for result in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    if not addresses or any(not addr.is_global or addr.is_multicast for addr in addresses):
         raise ValueError("Only public network destinations are permitted")
+    return parts, host.encode("idna").decode("ascii"), port, sorted(set(addresses), key=lambda a: a.version)
+
+
+def validate_public_url(url: str) -> str:
+    resolve_public_url(url)
     return url
 
+
+class FeedHTTPError(RuntimeError):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"Feed returned HTTP {status}")
+
+
+def pinned_connection(host, port, address, secure, timeout):
+    """Use the validated numeric address, not a second hostname resolution.
+
+    For TLS, certificate verification and SNI still use the original hostname.
+    """
+    # http.client uses the hostname for Host and TLS. Its socket factory is
+    # replaced for this instance only with a numeric-address socket factory.
+    cls = http.client.HTTPSConnection if secure else http.client.HTTPConnection
+    kwargs = {"context": ssl.create_default_context()} if secure else {}
+    conn = cls(host, port=port, timeout=timeout, **kwargs)
+    def connect_numeric(_target, timeout=None, source_address=None):
+        family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+        sock = socket.socket(family, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(timeout)
+            if source_address:
+                raise ValueError("Unexpected source address")
+            sock.connect((str(address), port))
+            return sock
+        except BaseException:
+            sock.close()
+            raise
+    conn._create_connection = connect_numeric
+    return conn
+
+
 def fetch_feed(url: str) -> bytes:
-    validate_public_url(url)
-    # Redirects disabled: never follow a redirect to an internal host.
-    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False, headers={"User-Agent": USER_AGENT}) as client:
-        with client.stream("GET", url) as response:
-            response.raise_for_status()
-            if 300 <= response.status_code < 400:
-                raise ValueError("Feed redirects are disabled")
+    parts, host, port, addresses = resolve_public_url(url)
+    path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+    deadline = monotonic() + 30
+    for index, address in enumerate(addresses[:3]):
+        conn = pinned_connection(host, port, address, parts.scheme == "https", 10)
+        try:
+            conn.connect()
+        except OSError:
+            conn.close()
+            if index == min(3, len(addresses)) - 1 or monotonic() >= deadline:
+                raise
+            continue
+        try:
+            conn.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/atom+xml, text/xml, */*",
+                                               "Accept-Encoding": "identity", "Connection": "close"})
+            response = conn.getresponse()
+            if not 200 <= response.status < 300:
+                raise FeedHTTPError(response.status)
+            if response.getheader("Content-Encoding", "identity").lower() != "identity":
+                raise ValueError("Compressed response not accepted; use a publisher feed supporting identity encoding")
+            length = response.getheader("Content-Length")
+            if length and int(length) > MAX_FEED_BYTES:
+                raise ValueError("Feed exceeds maximum size")
             data = bytearray()
-            for chunk in response.iter_bytes():
+            while True:
+                if monotonic() > deadline:
+                    raise TimeoutError("Feed response deadline exceeded")
+                chunk = response.read1(32768)
+                if not chunk:
+                    return bytes(data)
                 data.extend(chunk)
                 if len(data) > MAX_FEED_BYTES:
                     raise ValueError("Feed exceeds maximum size")
-            return bytes(data)
+        finally:
+            conn.close()
+    raise RuntimeError("No reachable validated feed address")
+
 
 def _tag_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
@@ -173,10 +241,10 @@ def collect_source(session: Session, source: Source, *, payload: bytes | None = 
     started = datetime.now(timezone.utc)
     run = CollectionRun(source_id=source_id, started_at=started, status="running",
                         found_count=0, inserted_count=0, error_count=0)
-    session.add(run)
-    session.flush()
     try:
         records = parse_feed(payload if payload is not None else fetch_feed(source_url))
+        session.add(run)
+        session.flush()
         run.found_count = len(records)
         for item in records:
             existing = session.scalar(select(Article).where(Article.canonical_url == item["url"]))
@@ -205,6 +273,6 @@ def collect_source(session: Session, source: Source, *, payload: bytes | None = 
         session.rollback()
         session.add(CollectionRun(source_id=source_id, started_at=started, status="failed",
                                   found_count=0, inserted_count=0, error_count=1,
-                                  error_kind=type(exc).__name__[:64], finished_at=datetime.now(timezone.utc)))
+                                  error_kind=(f"HTTP_{exc.status}" if isinstance(exc, FeedHTTPError) else type(exc).__name__[:64]), finished_at=datetime.now(timezone.utc)))
         session.commit()
         raise

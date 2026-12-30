@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.intelligence import analyze
+from app.coverage import coverage_explorer, mentions, publisher_balanced, quality_window
 from app.models import Article, CollectionRun, Source
 from app.narratives import headline_coverage_groups
 from app.trends import compare_windows
@@ -24,6 +25,8 @@ def article_record(row: Article) -> dict:
         "id": row.id, "title": row.title, "url": row.canonical_url,
         "source_id": row.source_id, "source_name": row.source.name,
         "source_domain": analysis.source_domain, "excerpt": row.summary or "",
+        "publisher": row.source.publisher, "source_kind": row.source.source_kind,
+        "source_review_status": row.source.review_status, "mentions": mentions(row.title, row.summary or ""),
         "published_at": utc_stamp(row.published_at).isoformat() if row.published_at else None,
         "collected_at": utc_stamp(row.collected_at).isoformat(),
         "topics": list(analysis.topics), "tone": analysis.sentiment,
@@ -59,7 +62,7 @@ def build_brief(session: Session, as_of: date, days: int = 7, q: str = "", limit
         "current_start": current.isoformat(), "current_end": as_of.isoformat(),
     }
     result = {
-        "schema_version": 1, "as_of": as_of.isoformat(), "window_days": days,
+        "schema_version": 2, "as_of": as_of.isoformat(), "window_days": days,
         "time_basis": "Publisher-reported publication timestamp (UTC)",
         "query": q, "windows": windows, "dated_articles_in_windows": total,
         "undated_articles_excluded": unknown, "sample_limit": limit, "truncated": total > limit,
@@ -72,7 +75,7 @@ def build_brief(session: Session, as_of: date, days: int = 7, q: str = "", limit
         result["warnings"].append("Current or future UTC date: collection window may be incomplete.")
     if total > limit:
         result.update(status="over_limit", topics={}, daily=[], sources=[], evidence=[], tone_counts={},
-                      matched_source_status="unavailable", previous_total=None, current_total=None, observations=[], related_coverage=None)
+                      matched_source_status="unavailable", previous_total=None, current_total=None, observations=[], related_coverage=None, coverage_explorer=None, publisher_balance=None, quality=None)
         result["warnings"].append("Comparison suppressed: narrow the date range or search to fit the analysis limit.")
         return result
 
@@ -116,6 +119,13 @@ def build_brief(session: Session, as_of: date, days: int = 7, q: str = "", limit
             for x in after if topic in x["topics"]
         ][:5]
 
+    balance = publisher_balanced(before, after, topics)
+    quality = {"previous": quality_window(before, days), "current": quality_window(after, days),
+               "method": "Observed coverage diagnostics only; missing days do not establish feed completeness."}
+    if quality["current"]["unknown_publisher_articles"]:
+        result["warnings"].append("Some current articles lack verified publisher grouping; feed counts do not establish independent corroboration.")
+    if quality["current"]["unreviewed_source_articles"]:
+        result["warnings"].append("Some current articles come from sources without recorded permission review.")
     tone_counts = Counter(
         x["tone"] if any(x["tone_hits"].values()) else "no_signal" for x in after)
     if not sufficient:
@@ -152,6 +162,7 @@ def build_brief(session: Session, as_of: date, days: int = 7, q: str = "", limit
                                  f"{most['current']} of {len(after)} current articles.", "evidence": []})
     result.update(
         observations=observations, related_coverage=headline_coverage_groups(after, before),
+        publisher_balance=balance, coverage_explorer=coverage_explorer(before, after), quality=quality,
         status="descriptive" if total else "no_data",
         previous_total=len(before), current_total=len(after), topics=topics,
         daily=[{"date": (previous + timedelta(days=i)).isoformat(),
@@ -177,6 +188,9 @@ def source_health(session: Session) -> dict:
                                        .where(Article.source_id == src.id)).one()
         output.append({
             "id": src.id, "name": src.name, "url": src.url, "articles": count,
+            "publisher": src.publisher, "source_kind": src.source_kind,
+            "review_status": src.review_status, "permission_url": src.permission_url,
+            "permission_note": src.permission_note, "reviewed_at": utc_stamp(src.reviewed_at).isoformat() if src.reviewed_at else None,
             "dated_articles": dated, "status": latest.status if latest else "not_collected",
             "last_attempt": utc_stamp(latest.started_at).isoformat() if latest else None,
             "last_success": utc_stamp(success.finished_at).isoformat() if success and success.finished_at else None,
