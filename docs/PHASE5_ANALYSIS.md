@@ -15,7 +15,7 @@ python -m ruff check app tests migrations
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Migration 0008 adds connector identity, discovery records and notice-index fingerprints, and reclassifies stored articles in 1,000-row batches with keyword-v3. It preserves titles, original links, publication/collection times, first-seen timestamps, content hashes, and existing captured snapshots. Historical approved reports, alerts and story membership are not silently rewritten. Downgrade refuses if discovery sources or records would lose provenance. Existing RSS sources remain RSS, with schedules unchanged. For a SQLite-to-PostgreSQL copy, upgrade both to 0008 first.
+Migration 0008 adds connector identity, discovery records and notice-index fingerprints, and reclassifies stored articles in 1,000-row batches with keyword-v3. It preserves titles, original links, publication/collection times, first-seen timestamps, content hashes, and existing captured snapshots. Historical approved reports, alerts and story membership are not silently rewritten. Downgrade refuses if discovery sources or records would lose provenance. Existing RSS sources remain RSS, with schedules unchanged. For a SQLite-to-PostgreSQL copy, upgrade both to the current head (0009 for v0.8) first.
 
 ## English analysis v3
 

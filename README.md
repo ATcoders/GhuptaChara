@@ -39,3 +39,5 @@ live feed permissions/availability, model validation, enterprise security and
 longitudinal analyst verification remain outstanding.
 
 Phase 5 (v0.7): contextual English topic/tone analysis, expanded explicit public entities, baseline comparison and blinded annotation workflow; reviewed GDELT and official notice-index discovery; optional transient YouTube API preview. [Setup and evaluation](docs/PHASE5_ANALYSIS.md). Multilingual and AI integration deferred by request.
+
+Phase 6 (v0.8): offline broad-region event-mention maps, evidence-linked public institution graphs, cited analyst location judgments, synchronized publishing clues, and redacted local image inspection/reuse checks. [Visual intelligence setup](docs/PHASE6_VISUAL.md).

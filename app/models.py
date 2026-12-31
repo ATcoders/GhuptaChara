@@ -376,3 +376,40 @@ class ReportDecision(Base):
 
 # Register append-only application audit hooks after the mapped classes exist.
 from app import audit  # noqa: F401
+
+
+class LocationAssessment(Base):
+    """Append-only analyst judgment on a coarse, cited story-location candidate."""
+    __tablename__ = "location_assessments"
+    __table_args__ = (Index("ix_location_story_region", "story_id", "region", "id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"), nullable=False)
+    region: Mapped[str] = mapped_column(String(80), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    analyst_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    citations: Mapped[list] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class ImageInspection(Base):
+    """Image-derived clues, not raw images or unredacted private metadata."""
+    __tablename__ = "image_inspections"
+    __table_args__ = (UniqueConstraint("article_id", "sha256", name="uq_image_article_sha"),
+                      Index("ix_image_inspections_sha", "sha256"),
+                      Index("ix_image_inspections_pixels", "pixel_sha256"),
+                      Index("ix_image_inspections_article", "article_id"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), nullable=False)
+    analyst_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    captured_article: Mapped[dict] = mapped_column(JSON, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    pixel_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    visual_hash: Mapped[str | None] = mapped_column(String(16))
+    format: Mapped[str] = mapped_column(String(8), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    metadata_clues: Mapped[dict] = mapped_column(JSON, nullable=False)
+    method_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

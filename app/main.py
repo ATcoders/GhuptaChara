@@ -16,11 +16,13 @@ from app.research import router as research_router
 from app.source_admin import router as source_admin_router
 from app.monitor_api import router as monitor_router
 from app.workflow import router as workflow_router
+from app.visual_api import router as visual_router
+from app.models import DiscoveryRecord, LocationAssessment, ImageInspection
 from app.models import AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence
 from app.config import settings
 from app.origin import write_origin_allowed
 
-app = FastAPI(title=settings.app_name, version="0.7.0")
+app = FastAPI(title=settings.app_name, version="0.8.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
@@ -31,7 +33,8 @@ def readiness(session=Depends(get_session)):
     try:
         for model in (Source, Article, ArticleTopic, ArticleMention, CollectionRun, HostThrottle, ResearchCase, ResearchEvidence, ResearchSnapshot,
                       AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence,
-                      Account, AuthThrottle, AuditEvent, SourceGrade, InformationGrade, Claim, ClaimAssessment, CaseNote, ReportSubmission, ReportDecision):
+                      Account, AuthThrottle, AuditEvent, SourceGrade, InformationGrade, Claim, ClaimAssessment, CaseNote, ReportSubmission, ReportDecision,
+                      DiscoveryRecord, LocationAssessment, ImageInspection):
             session.execute(select(model).limit(0))
     except SQLAlchemyError:
         return JSONResponse({"status": "not_ready", "detail": "Database unavailable or schema outdated; run migrations."}, status_code=503)
@@ -47,6 +50,7 @@ app.include_router(research_router)
 app.include_router(source_admin_router)
 app.include_router(monitor_router)
 app.include_router(workflow_router)
+app.include_router(visual_router)
 
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():
@@ -63,6 +67,10 @@ def monitoring_desk():
 @app.get("/workflow", include_in_schema=False)
 def workflow_desk():
     return analyst_page("workflow.html")
+
+@app.get("/visual", include_in_schema=False)
+def visual_desk():
+    return analyst_page("visual.html")
 
 def analyst_page(filename):
     path = Path(__file__).with_name(filename)

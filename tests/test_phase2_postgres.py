@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.brief import build_brief
 from app.db import make_engine
 from app.db_transfer import copy_database
-from app.models import Account, Alert, AlertEvidence, Article, CollectionRun, DiscoveryRecord, Source, StoryArticle, Watchlist, SourceGrade
+from app.models import Account, Alert, AlertEvidence, Article, CollectionRun, DiscoveryRecord, Source, StoryArticle, Watchlist, SourceGrade, LocationAssessment, ImageInspection
 from app import auth
 from app.config import settings
 from app.api import get_session
@@ -71,16 +71,33 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path, monkeyp
             s.commit()
             collect_source(s, gdelt, payload=json.dumps({"articles": [{"title": "Trade discovery",
                           "url": "https://example.org/a", "language": "English", "seendate": "20240101T120000Z"}]}).encode())
+            from app.visual import brief_evidence
+            from app.image_clues import inspect_image
+            from test_phase6 import image_bytes
+            article = s.scalar(select(Article).where(Article.title == "India trade council examines new export rules"))
+            assessment = LocationAssessment(story_id=s.get(StoryArticle, article.id).story_id, region="India",
+                                            confidence="low", reason="Synthetic cited mention", analyst_id=account.id,
+                                            citations=[brief_evidence(article)])
+            s.add(assessment)
+            s.add(ImageInspection(article_id=article.id, analyst_id=account.id, captured_article=brief_evidence(article),
+                                  **inspect_image(image_bytes(), "image/png")))
+            s.commit()
         migrate(target_url, "upgrade", "head")
         migrate(target_url, "check")
         counts = copy_database(sqlite, pg)
         assert counts["articles"] == counts["story_articles"] == 13
         assert counts["sources"] == 8 and counts["collection_runs"] == 2
         assert counts["discovery_records"] == 1
+        assert counts["location_assessments"] == counts["image_inspections"] == 1
         assert counts["watchlists"] == counts["alerts"] == 1 and counts["alert_evidence"] == 10
         assert counts["accounts"] == counts["source_grades"] == 1 and counts["audit_events"] > 0
         with Session(pg) as s:
             assert s.scalar(select(DiscoveryRecord)).canonical_url == "https://example.org/a"
+            assert s.scalar(select(LocationAssessment)).region == "India"
+            assert s.scalar(select(ImageInspection)).metadata_clues["recognized_editing_software"] == ["Photoshop"]
+            from app.visual import visual_snapshot
+            visual = visual_snapshot(s, as_of=NOW.date(), days=7)
+            assert any(p["region"] == "India" and p["basis"] == "analyst_assessment" for p in visual["locations"])
             assert s.get(Article, 42).canonical_url == "https://example.org/a"
             assert s.get(Article, 42).content_sha256 and s.get(Article, 42).first_seen_at
             assert s.get(SourceGrade, 1).grade == "F"

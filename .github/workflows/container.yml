@@ -23,6 +23,9 @@ jobs:
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/research/cases
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/monitor | grep "Monitoring desk"
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/monitor/status
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/visual | grep "Visual intelligence"
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/visual/basemap | grep -o "Natural Earth"
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/visual/snapshot
 
       - if: always()
         run: docker logs gc-test || true

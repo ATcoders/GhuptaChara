@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 actor_context = ContextVar("gc_actor", default="system")
 TRACKED = {"Account", "Source", "ResearchCase", "ResearchEvidence", "ResearchSnapshot", "Watchlist",
            "Alert", "SourceGrade", "InformationGrade", "Claim", "ClaimAssessment", "CaseNote",
-           "ReportSubmission", "ReportDecision", "Article"}
+           "ReportSubmission", "ReportDecision", "Article", "LocationAssessment", "ImageInspection"}
 # Avoid duplicating lengthy captured evidence/payloads. Audit fields changed plus record IDs and hash.
 OMIT = {"password_hash", "lease_token", "etag", "last_modified", "validator_url", "captured_article",
-        "payload", "evidence", "rule_snapshot", "metrics", "assessment", "summary", "anchor_tokens"}
+        "payload", "evidence", "citations", "metadata_clues", "rule_snapshot", "metrics", "assessment", "summary", "anchor_tokens"}
 
 
 def scalar(value):

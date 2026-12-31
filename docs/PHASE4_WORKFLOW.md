@@ -160,7 +160,7 @@ runs separately retain acquisition status. Migration does not invent historical
 actors or changes. Audit does not track direct SQL/database administrator
 actions and is not an externally signed or tamper-proof ledger. Set access,
 retention and secure backup policies before deployment. Offline transfer to
-PostgreSQL requires both databases migrated to the current head (0008 for v0.7), target empty, and all
+PostgreSQL requires both databases migrated to the current head (0009 for v0.8), target empty, and all
 writers stopped, per Phase 2 instructions.
 
 ## API and verification

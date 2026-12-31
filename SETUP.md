@@ -51,4 +51,8 @@ Upgrade to migration 0007, create analyst and reviewer accounts with `python -m 
 
 ## Phase 5
 
-Upgrade to the current head (0008) with `python -m alembic upgrade head` after making a backup. See [English analysis, GDELT, official notice indexes, and optional YouTube preview](docs/PHASE5_ANALYSIS.md).
+Upgrade to the current head (0009) with `python -m alembic upgrade head` after making a backup. See [English analysis, GDELT, official notice indexes, and optional YouTube preview](docs/PHASE5_ANALYSIS.md).
+
+## Phase 6
+
+Back up your database, run `python -m alembic upgrade head`, and `python -m app.monitor run --drain`. Open http://127.0.0.1:8000/visual. Named analyst accounts are required for location judgments and image checks. See [Phase 6 instructions](docs/PHASE6_VISUAL.md).
