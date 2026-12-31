@@ -11,7 +11,7 @@ if errorlevel 1 goto fail
 if errorlevel 1 goto fail
 ".venv\Scripts\python.exe" -m app.cli seed-catalog
 if errorlevel 1 goto fail
-echo Open http://127.0.0.1:8000/dashboard in your browser.
+echo Open http://127.0.0.1:8000/command in your browser.
 echo Keep this window open while using GhuptaChara.
 ".venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 if errorlevel 1 goto fail

@@ -2,6 +2,9 @@
 
 Open-source intelligence platform for turning permitted public information into evidence-backed insights.
 
+## Command desk preview
+Start the app as described in [SETUP.md](SETUP.md), then open `http://127.0.0.1:8000/command`. The existing desks remain available. See [Command desk scope and limitations](docs/COMMAND_DESK.md).
+
 ## Goals
 - Collect news and public data from permitted RSS feeds and open sources.
 - Deduplicate, timestamp and attribute every record to a source.

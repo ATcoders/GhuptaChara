@@ -10,7 +10,7 @@ header{background:#101927;border-bottom:1px solid var(--border);padding:16px cla
 </style>
 </head>
 <body>
-<header><strong>GHUPTACHARA</strong><nav aria-label="Sections"><a href="/dashboard">Coverage dashboard</a><a href="/research">Research desk</a><a href="/monitor" aria-current="page">Monitoring desk</a><a href="/workflow">Analyst workflow</a><a href="/visual">Visual intelligence</a><a href="/signals">Coverage signals</a></nav></header>
+<header><strong>GHUPTACHARA</strong><nav aria-label="Sections"><a href="/command">Command</a><a href="/dashboard">Coverage dashboard</a><a href="/research">Research desk</a><a href="/monitor" aria-current="page">Monitoring desk</a><a href="/workflow">Analyst workflow</a><a href="/visual">Visual intelligence</a><a href="/signals">Coverage signals</a></nav></header>
 <main>
 <h1>Monitoring desk</h1><p class="muted">Public-source event candidates, watchlist coverage and evidence-backed alerts. Not verified event identity, corroboration or predictions.</p>
 <div class="overview" id="overview" aria-live="polite"></div>
@@ -57,7 +57,7 @@ function articleCard(e){const a=e.article||e.captured_article;const d=el("articl
 async function loadDetail(){if(!selected)return;const token=++detailToken;const {view:v,record:r}=selected;const route=v==="stories"?r.evidence_url:v==="watchlists"?r.matches_url:r.evidence_url;const params=new URLSearchParams({offset:detailOffset,limit,period});$("detail").replaceChildren();$("detail-status").textContent="Loading evidence…";$("detail-prev").disabled=true;$("detail-next").disabled=true;try{const data=await get(route.slice(api.length)+"?"+params);if(token!==detailToken)return;const items=data.articles||data.evidence;detailTotal=data.total;$("detail-status").textContent=detailTotal?"Showing "+(detailOffset+1)+"–"+(detailOffset+items.length)+" of "+detailTotal+" evidence records":"No records in this evidence window";if(data.notice)$("detail").append(el("p",data.notice,"muted"));if(v==="watchlists"){assessment($("detail"),data.assessment);showJSON($("detail"),"Current watchlist rule",r.rules)}if(v==="alerts"){assessment($("detail"),data.alert.metrics);showJSON($("detail"),"Frozen rule and metrics",{rule:data.alert.rule_snapshot,metrics:data.alert.metrics})}for(const e of items)$("detail").append(articleCard(e));$("detail-prev").disabled=!detailOffset;$("detail-next").disabled=detailOffset+limit>=detailTotal}catch(e){if(token===detailToken)$("detail-status").textContent=e.message}}
 for(const v of ["stories","watchlists","alerts"])$(v).addEventListener("click",()=>setView(v));
 $("list-prev").addEventListener("click",()=>{offset=Math.max(0,offset-limit);loadList()});$("list-next").addEventListener("click",()=>{if(offset+limit<listTotal){offset+=limit;loadList()}});$("detail-prev").addEventListener("click",()=>{detailOffset=Math.max(0,detailOffset-limit);loadDetail()});$("detail-next").addEventListener("click",()=>{if(detailOffset+limit<detailTotal){detailOffset+=limit;loadDetail()}});$("refresh").addEventListener("click",()=>{status();loadList();loadDetail()});
-status();setView("stories");
+status();const requested=new URLSearchParams(location.search).get("view");setView(["stories","watchlists","alerts"].includes(requested)?requested:"stories");
 </script>
 </body>
 </html>
