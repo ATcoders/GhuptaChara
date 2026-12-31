@@ -21,7 +21,7 @@ target-version = "py311"
 ignore = ["I001", "UP017", "BLE001", "SIM117", "B017"]
 
 [tool.setuptools.package-data]
-app = ["dashboard.html", "research.html", "monitor.html", "workflow.html", "visual.html", "signals.html", "world_land.json"]
+app = ["command.html", "fonts/*.ttf", "fonts/*.txt", "dashboard.html", "research.html", "monitor.html", "workflow.html", "visual.html", "signals.html", "world_land.json"]
 
 [tool.ruff.lint.per-file-ignores]
 "app/api.py" = ["B008"]

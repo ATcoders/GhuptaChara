@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GhuptaChara • Command</title>
+<style>
+@font-face{font-family:Rajdhani;src:url('/command-assets/Rajdhani-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:Rajdhani;src:url('/command-assets/Rajdhani-SemiBold.ttf') format('truetype');font-style:normal;font-weight:600 800;font-display:swap}
+@font-face{font-family:'Share Tech Mono';src:url('/command-assets/ShareTechMono-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+:root{color-scheme:dark;--bg:#08090a;--panel:#101112;--line:#34332f;--text:#e8e6df;--muted:#aaa79d;--amber:#ffb020;--red:#ff4d5e;--green:#9dff6a;--mono:'Share Tech Mono',Consolas,monospace}
+*{box-sizing:border-box}
+html{min-width:0;background:var(--bg);scroll-behavior:smooth}
+body{margin:0;color:var(--text);font:600 16px/1.35 Rajdhani,'Arial Narrow',Arial,sans-serif;overflow-wrap:anywhere;background:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0 1px,transparent 1px 4px),var(--bg)}
+main,.shell{max-width:1720px;margin:auto;padding:0 16px}header{padding-top:16px}
+.topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:48px;padding:10px 0 12px;border-bottom:1px solid var(--amber)}
+.brand{font-size:27px;letter-spacing:.075em;color:var(--text);font-weight:700;text-decoration:none;line-height:1}
+.brand::first-letter{color:var(--amber)}.pill{display:inline-flex;gap:7px;align-items:center;border:1px solid var(--line);padding:5px 8px;font:13px var(--mono);min-width:0;color:var(--muted)}
+.pill::before{content:'';width:6px;height:6px;flex:none;background:currentColor}.pill.warning{color:var(--amber);border-color:#805c24}.pill.failure{color:var(--red);border-color:#8b3641}
+.header-status{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:1;min-width:0}.header-status span:not(.pill){color:var(--muted);font:12px var(--mono)}
+.header-end{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mono,time,.metric-value{font-family:var(--mono);font-weight:400}.mono,time{font-size:12px}
+nav{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}nav a,nav span{display:inline-flex;align-items:center;justify-content:center;min-height:35px;border:1px solid var(--line);padding:7px 13px;background:#121313;color:var(--text);text-decoration:none;white-space:normal;font-size:15px;font-weight:600}
+nav a[aria-current=page]{background:var(--amber);color:#161008;border-color:var(--amber)}nav a:hover{border-color:var(--amber)}nav [aria-disabled=true]{color:var(--muted);opacity:.72}
+h1,h2,h3,p{margin:0}h2{font-size:17px;color:var(--amber);font-weight:700;letter-spacing:.025em}h3{font-size:20px;line-height:1.15}.muted,small{color:var(--muted)}small{font-size:13px}
+a{color:var(--amber);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}
+button,input,select,.action{font:600 15px Rajdhani,'Arial Narrow',sans-serif;color:var(--text);background:#151616;border:1px solid var(--line);min-height:38px;padding:8px 12px;min-width:0;max-width:100%;border-radius:0}
+button,.action{cursor:pointer;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:700}button:hover:not(:disabled),.action:hover{border-color:var(--amber);background:#1b1811;color:var(--amber)}
+button.primary,.action.primary{background:var(--amber);color:#15100a;border-color:var(--amber)}button.primary:hover,.action.primary:hover{background:#ffd17b;color:#15100a}button:disabled{cursor:not-allowed;opacity:.52}
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.search{display:flex;gap:8px;margin:0 0 12px;align-items:stretch}.search label{flex:1;min-width:0;display:flex;position:relative}.search input{width:100%;padding-left:38px;background:#0d0e0f;border-color:var(--line);font-family:var(--mono);font-size:13px}.search-mark{position:absolute;top:12px;left:14px;color:var(--amber);pointer-events:none}.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.panel{position:relative;min-width:0;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--line);background:linear-gradient(145deg,rgba(255,176,32,.025),transparent 40%),var(--panel);clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px))}
+.panel::before{content:'';position:absolute;width:9px;height:1px;background:var(--line);right:0;top:4px;transform:rotate(45deg);pointer-events:none}.panel::after{content:'';position:absolute;width:9px;height:1px;background:var(--line);left:0;bottom:4px;transform:rotate(45deg);pointer-events:none}
+.panel-head{display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap;border-bottom:1px solid #292926;padding-bottom:8px}
+.main-grid{display:grid;grid-template-columns:minmax(195px,1fr) minmax(0,3fr) minmax(225px,1fr);gap:12px;align-items:stretch}
+.main-grid>.panel{min-height:408px}
+.stack{display:flex;flex-direction:column;gap:7px;min-width:0}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.actions{display:flex;gap:7px;flex-wrap:wrap;align-items:stretch}.actions>*{flex:1 1 auto}
+.alert-card{display:block;text-align:left;width:100%;padding:9px 10px;border:1px solid #3b352a;border-left:3px solid var(--amber);background:#171613;font:inherit;overflow-wrap:anywhere}
+.alert-card.official{border-color:#36442f;border-left-color:var(--green);background:#141913}.alert-card[aria-pressed=true]{background:#292318;border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}.alert-card.official[aria-pressed=true]{border-color:var(--green);background:#222a1c;box-shadow:inset 0 0 0 1px var(--green)}
+.alert-card .kind{display:block;font:12px var(--mono);color:var(--amber);margin-bottom:5px}.alert-card.official .kind{color:var(--green)}.alert-card strong{display:block;font-size:17px;line-height:1.2}.alert-card .meta{display:block;color:var(--muted);font:11px/1.5 var(--mono);margin-top:6px}
+#alert-list{max-height:355px;overflow:auto;scrollbar-width:thin;scrollbar-color:#655237 #161615;padding:1px 2px}.paging{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}.paging button{min-height:31px;padding:4px 8px;font-size:14px}.paging .mono{color:var(--muted)}
+.map-frame{position:relative;flex:1;min-height:240px;display:flex;align-items:center;background:radial-gradient(ellipse at center,#11170f 0,#0a100c 47%,#0a0c0d 90%);border:1px solid #232822;overflow:hidden}
+#map{width:100%;height:auto;display:block;min-height:205px;max-height:390px}
+.graticule{stroke:#41483d;opacity:.24;fill:none;stroke-width:1}
+.land{fill:#1c241b;stroke:#414c3b;stroke-width:1;vector-effect:non-scaling-stroke}
+.radar{fill:none;stroke:#9dff6a;stroke-width:1;opacity:.11;vector-effect:non-scaling-stroke;pointer-events:none}
+.marker{cursor:pointer;outline:none}.marker .ring{fill:rgba(255,176,32,.08);stroke:var(--amber);stroke-width:1.7;vector-effect:non-scaling-stroke}.marker .core{fill:var(--amber)}.marker.official .ring{stroke:var(--green);fill:rgba(157,255,106,.08)}.marker.official .core{fill:var(--green)}.marker.active .ring,.marker:focus-visible .ring{stroke-width:3;stroke:#fff0cb}.marker .pin-label{fill:#f1e5cd;font:15px Rajdhani,sans-serif;font-weight:600;paint-order:stroke;stroke:#08090a;stroke-width:3px;pointer-events:none}.marker .ring,.marker .core{pointer-events:none}
+.map-overlay{position:absolute;top:10px;left:10px;display:flex;gap:5px;align-items:center;pointer-events:none;background:rgba(8,9,10,.88);border:1px solid var(--line);padding:5px 8px;color:var(--muted);font:11px var(--mono)}
+.map-overlay::before{content:'';width:7px;height:7px;border:1px solid var(--amber)}.map-empty{position:absolute;left:12px;right:12px;bottom:12px;margin:auto;text-align:center;background:rgba(8,9,10,.91);padding:11px;color:var(--muted);border:1px dashed #50452d;pointer-events:none}
+#map-regions{display:flex;gap:5px;flex-wrap:wrap;max-height:105px;overflow:auto}.chip{padding:4px 7px;min-height:28px;font-size:13px;display:inline-flex;gap:6px;border:1px solid #51452d}.chip[aria-pressed=true]{border-color:var(--amber);color:var(--amber);background:#271d0e}.chip.official{border-color:#4b6238;color:var(--green)}.chip.official[aria-pressed=true]{border-color:var(--green)}
+details{min-width:0}summary{cursor:pointer;color:var(--amber)}#unmapped-list{max-height:145px;overflow:auto}.plain-list{list-style:none;margin:0;padding:0}.plain-list li{padding:5px 0;border-bottom:1px solid #2b2b27}
+#brief-title{color:var(--text);line-height:1.18;font-size:24px}#brief-kind{align-self:flex-start}.label{color:var(--amber);font:12px var(--mono)}.official-text{color:var(--green)}.alert-text{color:var(--amber)}.error{color:var(--red)}.kv{margin:0;display:grid;gap:0}.kv>div{display:grid;grid-template-columns:minmax(66px,.8fr) minmax(0,1.5fr);gap:10px;border-bottom:1px solid #2c2d29;padding:8px 0}.kv dt{font-family:var(--mono);font-size:11px;color:var(--muted)}.kv dd{margin:0;line-height:1.25;text-align:right}.brief-actions{margin-top:auto;display:grid;gap:6px}
+.secondary-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:12px;margin:12px 0}.secondary-grid .panel{min-height:145px}
+.timeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:10px}.timeline-item{border-top:2px solid var(--amber);padding:8px 0 4px;display:flex;flex-direction:column;gap:6px;min-width:0}.timeline-item.raised{border-color:var(--amber)}.timeline-item time{color:var(--muted)}.timeline-item .type{font:11px var(--mono);color:var(--amber)}.timeline-item.raised .type{color:var(--amber)}.timeline-item a{color:var(--text);font-size:15px}
+.site-empty{border:1px dashed #4b4840;padding:10px;background:#111210;color:var(--muted);font-size:14px}.site-empty strong{color:var(--text);display:block;font-size:15px;margin-bottom:5px}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px;margin-bottom:12px}
+.summary-grid .panel{min-height:180px}.summary-grid .action{margin-top:auto;min-height:34px}.card-kicker{font:11px var(--mono);color:var(--muted)}.card-value{font-size:19px;color:var(--text);line-height:1.23}.card-value em{font-style:normal;color:var(--amber)}.card-note{font-size:14px;color:var(--muted)}.entry{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}.entry:last-child{border-bottom:0}.entry h3{font-size:18px}.entry .tag{font:12px var(--mono);color:var(--muted)}.entry .actions{justify-content:flex-start}.entry .actions a{flex:0 1 auto;font-size:14px}
+.empty{padding:15px 6px;color:var(--muted);font-size:15px;text-align:left;line-height:1.45}.empty b{color:var(--text)}.loading{color:var(--muted);font:12px var(--mono)}
+.evidence-drawer{margin-bottom:12px}.evidence-drawer .entry{max-width:100%}.evidence-drawer summary{font-size:17px}.search-results{margin-bottom:12px}.results-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:9px}.result{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);padding:10px;background:#121313;text-align:left}.result button{text-align:left;justify-content:flex-start}.result small{font:12px var(--mono)}
+footer{padding:4px 0 20px;color:var(--muted);font:12px/1.5 var(--mono)}[hidden]{display:none!important}
+@media(max-width:1100px){.main-grid{grid-template-columns:minmax(175px,1fr) minmax(0,2.5fr) minmax(205px,1.1fr)}.kv>div{grid-template-columns:1fr;gap:4px}.kv dd{text-align:left}.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.main-grid,.secondary-grid{grid-template-columns:minmax(0,1fr)}.main-grid>.panel{min-height:auto}.map-frame{min-height:210px}#alert-list{max-height:290px}.kv>div{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.kv dd{text-align:right}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.header-end{margin-left:0}.header-status{flex:1 1 100%}.timeline{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:430px){.brand{font-size:24px}nav a,nav span{font-size:14px;padding:6px 9px}.search{flex-wrap:wrap}.search label{flex-basis:100%}.search button{flex:1}.summary-grid,.timeline{grid-template-columns:minmax(0,1fr)}.summary-grid .panel{min-height:160px}.map-frame{min-height:180px}#map{min-height:180px}.map-overlay{max-width:calc(100% - 20px)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="shell">
+<div class="topbar"><a class="brand" href="/command">GHUPTACHARA</a><span id="threat" class="pill warning" title="No assessed threat-level model exists">Threat level: Not assessed</span><div class="header-status" aria-live="polite"><span id="feed-status">Feeds: checking…</span><span id="feed-failures"></span><span id="feed-last"></span><span id="monitor-status"></span></div><div class="header-end"><span id="role" class="mono muted">Account: checking…</span><button id="refresh-command" type="button">Refresh</button></div></div>
+<nav aria-label="Analyst workspace"><a href="/command" aria-current="page">Command</a><a href="/dashboard#source-health">Sources</a><a href="/dashboard#evidence">Evidence</a><a href="/monitor">Stories and watchlists</a><a href="/signals">Trends and leads</a><a href="/research" id="nav-research">Research desk</a><a href="/dashboard#brief" id="nav-reports">Reports</a><a href="/visual">Visual tools</a><span id="nav-admin" aria-disabled="true">Admin</span></nav>
+</header>
+<main>
+<h1 class="sr-only">Command desk</h1>
+<form class="search" id="command-search"><label><span class="sr-only">Search a place, organisation or event</span><span class="search-mark" aria-hidden="true">⌕</span><input id="command-query" type="search" maxlength="200" placeholder="Search a place, organisation or event" autocomplete="off" required></label><button class="primary">Search evidence</button><button id="clear-search" type="button" hidden>Clear</button></form>
+<section class="panel search-results" id="search-results" hidden aria-labelledby="search-heading"><div class="panel-head"><h2 id="search-heading">Stored evidence results</h2><span id="search-status" class="mono muted" role="status"></span></div><div id="result-list" class="results-list"></div></section>
+<div class="main-grid">
+<section class="panel" aria-labelledby="alerts-heading"><div class="panel-head"><h2 id="alerts-heading">What needs action now?</h2><span id="alert-count" class="mono muted" role="status">Loading</span></div>
+<div class="row"><label class="muted"><input id="unread" type="checkbox" checked> Unacknowledged only</label><span class="mono muted">UTC</span></div><div id="alert-list" class="stack" aria-live="polite"><p class="empty">Loading stored alerts…</p></div>
+<div class="paging"><button id="alert-prev" disabled>Previous</button><span id="alert-page" class="mono"></span><button id="alert-next" disabled>Next</button></div>
+<p id="ack-note" class="card-note">Alerts flag coverage or official notices, not assessed threat severity.</p><a class="action" href="/monitor?view=alerts">Open alert inbox</a></section>
+<section class="panel" aria-labelledby="map-heading"><div class="panel-head"><h2 id="map-heading">Where is it happening?</h2><span id="map-scope" class="mono muted">Selected evidence</span></div>
+<div class="map-frame"><svg id="map" viewBox="0 0 960 480" role="group" aria-label="Geographical map of unverified broad regional report mentions, not exact event locations"><g id="graticule"></g><g id="land"></g><g id="radar" aria-hidden="true"><circle class="radar" cx="480" cy="240" r="72"/><circle class="radar" cx="480" cy="240" r="144"/><circle class="radar" cx="480" cy="240" r="216"/><path d="M0 240H960 M480 0V480" class="radar"/></g><g id="markers"></g></svg><span class="map-overlay">UNVERIFIED MENTIONS · SEVERITY NOT ASSESSED</span><div id="map-empty" class="map-empty">Select an alert or search result to view mentioned regions.</div></div>
+<div id="map-regions" aria-label="Select a mentioned region"></div>
+<p id="map-note" class="card-note">Natural Earth land outlines. Markers indicate broad region mentions, not event coordinates. No marker does not mean an area is safe.</p>
+<details id="unmapped" hidden><summary id="unmapped-count">Reports without a mappable place</summary><ul id="unmapped-list" class="plain-list"></ul></details>
+</section>
+<section class="panel" aria-labelledby="brief-heading"><div class="panel-head"><h2 id="brief-heading">Why should I care?</h2><span id="brief-ref" class="mono muted"></span></div>
+<h3 id="brief-title">No alert selected</h3><span id="brief-kind" class="label">AWAITING EVIDENCE</span>
+<dl class="kv" id="brief-fields"><div><dt>Impact</dt><dd>Not assessed</dd></div><div><dt>Confidence</dt><dd>Not assessed</dd></div><div><dt>Confirmed</dt><dd>No selected evidence</dd></div><div><dt>Not confirmed</dt><dd>Event and local impact</dd></div><div><dt>Next step</dt><dd>Select a stored alert or search evidence.</dd></div></dl>
+<div class="brief-actions"><a class="action primary" id="open-case" href="/research">Open research desk</a><button id="show-evidence" disabled>View source reports</button></div>
+</section>
+</div>
+<div class="secondary-grid">
+<section class="panel" aria-labelledby="timeline-heading"><div class="panel-head"><h2 id="timeline-heading">How did it unfold?</h2><span id="timeline-scope" class="mono muted">UTC · stored timestamps</span></div><div id="timeline" class="timeline"><p class="empty">Select evidence to see reported publication and alert times.</p></div></section>
+<section class="panel" aria-labelledby="sites-heading"><div class="panel-head"><h2 id="sites-heading">Are my places affected?</h2><span class="label">NOT CONFIGURED</span></div><div class="site-empty"><strong>Client sites not available</strong>No saved-site registry or distance assessment exists yet. Check original locations with your own verified site information.</div><p class="card-note">Location mentions are not proximity evidence.</p></section>
+</div>
+<div class="summary-grid">
+<section class="panel"><h2>Is it true?</h2><p class="card-kicker">Claims and source credibility</p><div id="truth-card"><p class="card-value">Not assessed</p><p class="card-note">Select evidence; read and check competing reports.</p></div><a class="action" id="credibility-link" href="/dashboard#evidence">Check evidence</a></section>
+<section class="panel"><h2>Is it getting worse?</h2><p class="card-kicker">Coverage · not event severity</p><div id="trend-card"><p class="card-value">No selected signal</p><p class="card-note">Compare a supported baseline before judging changes.</p></div><a class="action" href="/signals">Compare periods</a><a href="/dashboard#discoveries">Discovery leads</a></section>
+<section class="panel"><h2>Who is connected?</h2><p class="card-kicker">Public organisation mentions</p><div id="connections-card"><p class="card-value">No selected records</p><p class="card-note">Co-mentions do not establish relationships.</p></div><a class="action" href="/visual?view=graph">Open graph</a></section>
+<section class="panel"><h2>Is this image old?</h2><p class="card-kicker">Image checks · clues only</p><p class="card-value">Image age not established</p><p class="card-note" id="image-note">Text reports do not establish image capture date.</p><a class="action" id="image-link" href="/visual?view=images">Inspect image</a></section>
+<section class="panel"><h2>Is someone pushing this?</h2><p class="card-kicker">Publishing similarity · clues only</p><div id="coordination-card"><p class="card-value">Not assessed</p><p class="card-note">Similar headlines are not proof of coordination.</p></div><a class="action" href="/visual?view=sync">Check publishing clues</a></section>
+<section class="panel"><h2>What do I tell my boss?</h2><p class="card-kicker">Evidence-backed analyst report</p><div id="report-card"><p class="card-value">No selected evidence</p><p class="card-note">Separate facts, assessments and gaps before release.</p></div><a class="action" id="report-link" href="/dashboard#brief">Open reports</a></section>
+</div>
+<details class="panel evidence-drawer" id="evidence-drawer" hidden><summary id="evidence-title">Source reports</summary><p id="evidence-status" class="mono muted" role="status"></p><div class="paging"><button id="evidence-prev" disabled>Previous reports</button><span id="evidence-page" class="mono"></span><button id="evidence-next" disabled>More reports</button></div><div id="evidence-list"></div></details>
+<footer>Open-source intelligence · stored public evidence only. Coverage volume and editorial tone are not measures of real-world risk, public sentiment or independent confirmation. All geographic anchors are approximate and unverified.</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), api="/api/v1", alertLimit=5, evidenceLimit=100, ns="http://www.w3.org/2000/svg";
+// Existing broad regional display anchors from app.visual_regions; synchronized by test.
+const geography=/* geography */{"anchors":{"India":[22,79],"Pakistan":[30,70],"China":[35,104],"Russia":[60,95],"United States":[39,-98],"United Kingdom":[55,-3],"Ukraine":[49,32],"Japan":[36,138],"South Korea":[36,128],"North Korea":[40,127],"Taiwan":[24,121],"Iran":[32,54],"Israel":[31,35],"Palestine":[31,35],"Saudi Arabia":[24,45],"T\u00fcrkiye":[39,35],"Syria":[35,38],"Iraq":[33,44],"Afghanistan":[34,66],"Bangladesh":[24,90],"Sri Lanka":[7,81],"Nepal":[28,84],"Myanmar":[21,96],"Australia":[-25,134],"Canada":[57,-106],"Brazil":[-10,-53],"Mexico":[23,-102],"France":[46,2],"Germany":[51,10],"Italy":[42,13],"Poland":[52,19],"South Africa":[-29,24],"Egypt":[27,30],"Sudan":[16,30],"Singapore":[1,104],"Indonesia":[-2,118],"Vietnam":[16,108],"Philippines":[13,122],"Kenya":[0,38],"Ethiopia":[9,40],"Nigeria":[9,8],"Somalia":[6,47],"Yemen":[16,48],"Oman":[21,57],"Qatar":[25,51],"United Arab Emirates":[24,54],"Kazakhstan":[48,68],"Uzbekistan":[41,64],"Argentina":[-35,-64],"Chile":[-35,-71],"Colombia":[4,-73],"Venezuela":[7,-66],"Red Sea":[20,38],"South China Sea":[13,115],"Indian Ocean":[-15,80],"Persian Gulf / Gulf of Oman region":[25,56],"Western Europe":[49,8]},"aliases":{"Assam":"India","Pune":"India","New Delhi":"India","Mumbai":"India","Beijing":"China","Moscow":"Russia","Kyiv":"Ukraine","Brussels":"Western Europe","Tokyo":"Japan","Islamabad":"Pakistan","Kathmandu":"Nepal","Dhaka":"Bangladesh","Tehran":"Iran","Riyadh":"Saudi Arabia","Cairo":"Egypt","Washington, D.C.":"United States","Gaza":"Palestine","Strait of Hormuz":"Persian Gulf / Gulf of Oman region"}}/* end geography */;
+let role=null, alertRows=[], alertOffset=0, alertTotal=0, selection=null, evidence=[], evidenceOffset=0, evidenceTotal=0, region=null, geoGroups=new Map(), unmapped=[], listToken=0, evidenceToken=0, searchToken=0;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=String(text);if(cls)n.className=cls;return n}
+function link(text,href,cls){const n=el("a",text,cls);n.href=href;return n}
+function safeExternal(url){try{const u=new URL(url);if(["https:","http:"].includes(u.protocol)&&!u.username&&!u.password)return u.href}catch{}return null}
+function recordLink(a){return link(a.title||"Stored record","/api/v1/articles/"+Number(a.id))}
+function svgEl(tag,attrs){const n=document.createElementNS(ns,tag);for(const [key,val] of Object.entries(attrs||{}))n.setAttribute(key,String(val));return n}
+function fmtDate(str){if(!str)return "Not supplied";const d=new Date(str);return Number.isFinite(d.getTime())?d.toISOString().slice(0,16).replace("T"," ")+" UTC":"Not supplied"}
+function shortDate(str){if(!str)return "Time unavailable";const d=new Date(str);return Number.isFinite(d.getTime())?d.toISOString().slice(5,16).replace("T"," ")+" UTC":"Time unavailable"}
+function metric(v){return v===null||v===undefined||!Number.isFinite(Number(v))?"Not assessed":String(v)}
+function setText(id,text){$(id).textContent=text}
+async function get(path){const r=await fetch(api+path,{headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw Error("Request failed ("+r.status+")");return r.json()}
+function reportCount(a){return a.kind==="official_notice"?a.metrics?.reports:a.metrics?.current_reports}
+function alertLabel(a){return a.kind==="official_notice"?"Official notice":"Coverage spike"}
+function selectedOfficial(){return selection?.kind==="alert"&&selection.alert.kind==="official_notice"}
+function nodeButton(text,fn,cls){const b=el("button",text,cls);b.type="button";b.addEventListener("click",fn);return b}
+function setRole(me){
+ role=me;setText("role",me.username+" · "+me.role);
+ const viewer=me.accounts_enabled&&me.role==="viewer", admin=me.accounts_enabled&&me.role==="admin";
+ if(viewer){const nav=$("nav-research");nav.removeAttribute("href");nav.setAttribute("aria-disabled","true");$("open-case").textContent="Open released reports";$("open-case").href="/workflow?view=reports"}
+ else{$("open-case").href="/research";$("open-case").textContent="Open research desk"}
+ if(admin){const a=link("Admin","/workflow?view=audit");a.id="nav-admin";$("nav-admin").replaceWith(a)}
+ if(me.accounts_enabled){$("nav-reports").href="/workflow?view=reports";$("report-link").href="/workflow?view=reports"}
+ if(me.accounts_enabled&&!viewer)$("credibility-link").href="/workflow?view=grades";
+ if(!me.accounts_enabled||viewer){$("image-link").textContent="View image tool requirements";setText("image-note","Named staff accounts are required for inspection.")}
+}
+async function loadStatus(){
+ const results=await Promise.allSettled([get("/sources"),get("/monitor/status"),get("/workflow/me")]);
+ if(results[0].status==="fulfilled"){
+  const rows=results[0].value.sources||[], approved=rows.filter(x=>x.enabled&&x.review_status==="approved").length, failures=rows.filter(x=>x.enabled&&x.status==="failed").length;
+  setText("feed-status",approved+" approved enabled / "+rows.length+" registered");
+  setText("feed-failures",failures+" latest feed failures");$("feed-failures").className=failures?"pill failure":"mono muted";
+  const success=rows.map(x=>x.last_success).filter(Boolean).sort().at(-1);setText("feed-last",success?"Last success "+fmtDate(success):"No successful feed run recorded");
+ }else{setText("feed-status","Feed health unavailable");setText("feed-failures","");setText("feed-last","")}
+ if(results[1].status==="fulfilled"){const d=results[1].value;setText("monitor-status",d.unacknowledged_alerts+" unacknowledged alerts · "+d.total_articles+" stored reports")}
+ else setText("monitor-status","Monitoring status unavailable");
+ if(results[2].status==="fulfilled")setRole(results[2].value);else setText("role","Account status unavailable");
+ updateAck();
+}
+function updateAck(){
+ const text=$("ack-note");text.replaceChildren();
+ if(selection?.kind==="alert"){
+  const a=selection.alert;text.append(el("span",a.acknowledged_at?"Acknowledged "+fmtDate(a.acknowledged_at):"Unacknowledged · severity not assessed"));
+  if(!a.acknowledged_at&&role&&(!role.accounts_enabled||role.role==="admin")){const d=el("details");d.append(el("summary","Acknowledge via trusted CLI"),el("code","python -m app.monitor ack "+Number(a.id)));text.append(d)}
+ }else text.textContent="Alerts flag coverage or official notices, not assessed threat severity.";
+}
+function renderAlerts(){
+ const root=$("alert-list");root.replaceChildren();
+ if(!alertRows.length)root.append(el("p",$("unread").checked?"No unacknowledged alerts. Run collection and monitoring, or turn off the filter to inspect older alerts.":"No stored alerts. Configure watchlists in the monitoring desk and evaluate collected evidence.","empty"));
+ for(const a of alertRows){
+  const b=nodeButton("",()=>selectAlert(a),"alert-card"+(a.kind==="official_notice"?" official":""));
+  b.dataset.alertId=a.id;b.setAttribute("aria-pressed",String(selection?.kind==="alert"&&selection.alert.id===a.id));
+  b.append(el("span",alertLabel(a)+" · "+shortDate(a.created_at),"kind"),el("strong",a.rule_snapshot?.watchlist||"Alert #"+a.id),
+   el("span",(reportCount(a)===undefined?"Report count unavailable":reportCount(a)+" included report(s)")+" · "+(a.acknowledged_at?"Acknowledged":"Unacknowledged"),"meta"));
+  root.append(b)
+ }
+ setText("alert-count",alertTotal+" alerts");setText("alert-page",alertTotal?(alertOffset+1)+"–"+(alertOffset+alertRows.length)+" / "+alertTotal:"0 alerts");
+ $("alert-prev").disabled=alertOffset===0;$("alert-next").disabled=alertOffset+alertLimit>=alertTotal;
+}
+async function loadAlerts(){
+ const token=++listToken;setText("alert-count","Loading");$("alert-prev").disabled=$("alert-next").disabled=true;
+ try{const d=await get("/alerts?"+new URLSearchParams({limit:alertLimit,offset:alertOffset,unread:$("unread").checked}));if(token!==listToken)return;alertRows=d.alerts||[];alertTotal=d.total;
+ if(alertOffset>0&&!alertRows.length){alertOffset=0;return loadAlerts()}
+ const current=selection?.kind==="alert"?alertRows.find(a=>a.id===selection.alert.id):null;
+ if(selection?.kind!=="article"){if(current)await selectAlert(current);else if(alertRows.length)await selectAlert(alertRows[0]);else clearSelection()}
+ if(token===listToken)renderAlerts();
+ }catch(e){if(token!==listToken)return;alertRows=[];alertTotal=0;$("alert-list").replaceChildren(el("p","Alert inbox unavailable: "+e.message,"error"));setText("alert-count","Unavailable");setText("alert-page","");if(selection?.kind==="alert")clearSelection()}
+}
+function clearSelection(){selection=null;region=null;evidence=[];evidenceTotal=0;evidenceOffset=0;evidenceToken++;renderAll()}
+function showPending(){
+ evidence=[];evidenceTotal=0;region=null;geoGroups=new Map();unmapped=[];
+ $("markers").replaceChildren();$("map-regions").replaceChildren();$("unmapped").hidden=true;$("map-empty").hidden=false;setText("map-empty","Loading frozen alert evidence…");setText("map-scope","Loading");
+ setText("brief-title",selection.alert.rule_snapshot?.watchlist||"Alert #"+selection.alert.id);setText("brief-kind",alertLabel(selection.alert));setText("brief-ref","#"+selection.alert.id);
+ renderFields([["Impact","Not assessed"],["Confidence","Not assessed"],["Confirmed","Loading stored evidence"],["Not confirmed","Real-world impact and location"],["Next step","Wait for captured source records."]]);$("timeline").replaceChildren(el("p","Loading stored timestamps…","empty"));
+ $("show-evidence").disabled=true;$("evidence-drawer").hidden=true;for(const [id,note] of [["truth-card","Verification is not implied by alert generation."],["trend-card","Coverage is not event severity."],["connections-card","Co-mentions are not verified relationships."],["coordination-card","Similarity is not proof of coordination."],["report-card","Read the evidence before preparing a briefing."]])setCard(id,"Loading evidence",note);
+ updateAck();renderAlerts()
+}
+async function selectAlert(a,offset=0){
+ selection={kind:"alert",alert:a};evidenceOffset=offset;const open=$("evidence-drawer").open,token=++evidenceToken;showPending();
+ try{const d=await get("/alerts/"+Number(a.id)+"/evidence?"+new URLSearchParams({limit:evidenceLimit,offset:evidenceOffset,period:"current"}));if(token!==evidenceToken)return;selection.alert=d.alert||a;evidence=d.evidence||[];evidenceTotal=d.total;renderAll();$("evidence-drawer").open=open}
+ catch(e){if(token!==evidenceToken)return;setText("map-empty","Frozen evidence unavailable");setText("brief-kind","EVIDENCE UNAVAILABLE");renderFields([["Impact","Not assessed"],["Confidence","Not assessed"],["Confirmed","Evidence request failed"],["Not confirmed","Event, location and local impact"],["Next step","Retry the alert or open the monitoring desk."]]);$("timeline").replaceChildren(el("p","No timestamps available: "+e.message,"error"));setText("map-scope","Unavailable");for(const id of ["truth-card","trend-card","connections-card","coordination-card","report-card"])setCard(id,"Evidence unavailable","Retry the selected alert.");$("show-evidence").disabled=true}
+}
+function selectArticle(a){evidenceToken++;selection={kind:"article",article:a};region=null;evidenceOffset=0;evidenceTotal=1;evidence=[{article_id:a.id,captured_article:a,included:null,publisher_group:a.source_review_status==="approved"?a.publisher:null}];renderAll();renderAlerts()}
+function articleOf(e){return e.captured_article||{}}
+function anchorsFor(a){
+ const values=new Set();
+ for(const name of (a.mentions||[])){const normalized=geography.aliases[name]||name;if(Object.hasOwn(geography.anchors,normalized))values.add(normalized)}
+ for(const ent of (a.entities||[])){const normalized=geography.aliases[ent.name]||ent.name;if(Object.hasOwn(geography.anchors,normalized)&&ent.kind!=="organization")values.add(normalized)}
+ return [...values].sort()
+}
+function project(lon,lat){return [(Number(lon)+180)/360*960,(90-Number(lat))/180*480]}
+function drawBase(){
+ const grid=$("graticule");for(let lon=-180;lon<=180;lon+=30){const [x]=project(lon,0);grid.append(svgEl("line",{x1:x,y1:0,x2:x,y2:480,class:"graticule"}))}
+ for(let lat=-60;lat<=60;lat+=30){const [,y]=project(0,lat);grid.append(svgEl("line",{x1:0,y1:y,x2:960,y2:y,class:"graticule"}))}
+ get("/visual/basemap").then(d=>{const g=$("land");g.replaceChildren();for(const ring of d.rings||[]){if(ring.length<3)continue;let path="";for(const [i,p] of ring.entries()){const [x,y]=project(p[0],p[1]);if(!Number.isFinite(x)||!Number.isFinite(y)){path="";break}path+=(i?" L":"M")+x.toFixed(1)+" "+y.toFixed(1)}if(path)g.append(svgEl("path",{d:path+" Z",class:"land"}))}}).catch(()=>setText("map-note","Land outlines unavailable. Grid represents longitude/latitude; regional anchors remain approximate. No marker does not mean safety."))
+}
+function collectRegions(){
+ geoGroups=new Map();unmapped=[];
+ for(const e of evidence){const a=articleOf(e),names=anchorsFor(a);if(!names.length)unmapped.push(e);
+ for(const name of names){if(!geoGroups.has(name))geoGroups.set(name,[]);geoGroups.get(name).push(e)}}
+}
+function selectRegion(name){region=region===name?null:name;renderMap();renderBrief();renderTimeline();renderCards();renderEvidence();if($("evidence-drawer").open)$("evidence-drawer").hidden=false}
+function renderMap(){
+ $("markers").replaceChildren();$("map-regions").replaceChildren();$("unmapped-list").replaceChildren();
+ if(!selection){$("map-empty").hidden=false;setText("map-empty","Select an alert or search result to view mentioned regions.");setText("map-scope","No selected evidence");$("unmapped").hidden=true;return}
+ const groups=[...geoGroups.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));
+ setText("map-scope",evidence.length+" of "+evidenceTotal+" current record(s) · "+groups.length+" regions");
+ $("map-empty").hidden=groups.length>0;setText("map-empty",evidence.length?"No clear mappable region in the current evidence page. See unmapped reports.":"No captured current reports.");
+ if(groups.length){const layer=$("markers"),clear=nodeButton("All regions",()=>{region=null;renderMap();renderBrief();renderTimeline();renderCards();renderEvidence()},"chip");clear.setAttribute("aria-pressed",String(region===null));$("map-regions").append(clear);
+  const positions=[];
+  for(const [name,reports] of groups){
+   const [lat,lon]=geography.anchors[name],[x,y]=project(lon,lat),active=region===name,official=selectedOfficial();
+   const g=svgEl("g",{class:"marker"+(official?" official":"")+(active?" active":""),transform:"translate("+x+" "+y+")",role:"button",tabindex:"0","aria-label":name+", "+reports.length+" report mentions, severity not assessed","aria-pressed":String(active)});
+   const title=svgEl("title");title.textContent=name+" · "+reports.length+" report(s) mention this broad region · location unverified · severity not assessed";
+   const hit=svgEl("circle",{r:19,fill:"transparent"});g.append(title,hit,svgEl("circle",{r:active?13:10,class:"ring"}),svgEl("circle",{r:4,class:"core"}));
+   if((positions.length<7||active)&&!positions.some(p=>Math.abs(p[0]-x)<110&&Math.abs(p[1]-y)<22)){const t=svgEl("text",{x:x>790?-14:14,y:-9,"text-anchor":x>790?"end":"start",class:"pin-label"});t.textContent=name;g.append(t);positions.push([x,y])}
+   g.addEventListener("click",()=>selectRegion(name));g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectRegion(name);const next=[...$("markers").children].find(x=>x.getAttribute("aria-label")?.startsWith(name+","));next?.focus()}});
+   layer.append(g);const chip=nodeButton(name+" · "+reports.length,()=>selectRegion(name),"chip"+(official?" official":""));chip.setAttribute("aria-pressed",String(active));chip.title="Unverified mention; severity not assessed";$("map-regions").append(chip);
+  }
+ }
+ $("unmapped").hidden=unmapped.length===0;setText("unmapped-count",unmapped.length+" report(s) without a clear mappable region");
+ for(const e of unmapped){const a=articleOf(e);const li=el("li");li.append(recordLink(a));$("unmapped-list").append(li)}
+}
+function scopedEvidence(){return region?geoGroups.get(region)||[]:evidence}
+function scopeGroups(rows){return new Set(rows.filter(e=>typeof e.publisher_group==="string"&&e.publisher_group.trim()).map(e=>e.publisher_group.toLocaleLowerCase().trim())).size}
+function renderFields(rows){const target=$("brief-fields");target.replaceChildren();for(const [name,val] of rows){const d=el("div");d.append(el("dt",name),el("dd",val));target.append(d)}}
+function renderBrief(){
+ if(!selection){setText("brief-title","No alert selected");setText("brief-ref","");setText("brief-kind","AWAITING EVIDENCE");$("brief-kind").className="label";
+ renderFields([["Impact","Not assessed"],["Confidence","Not assessed"],["Confirmed","No selected evidence"],["Not confirmed","Event and local impact"],["Next step","Select a stored alert or search evidence."]]);$("show-evidence").disabled=true;updateAck();return}
+ const rows=scopedEvidence(),a=selection.kind==="alert"?selection.alert:null,article=selection.article;
+ const title=a?(a.rule_snapshot?.watchlist||"Alert #"+a.id):article.title;
+ setText("brief-title",region?region+" · "+title:title);setText("brief-ref",a?"ALERT #"+a.id:"RECORD #"+article.id);
+ setText("brief-kind",(a?alertLabel(a):"Stored report")+" · Severity not assessed");$("brief-kind").className="label"+(selectedOfficial()?" official-text":"");
+ const count=rows.length, groups=scopeGroups(rows);
+ let what=a?(a.kind==="official_notice"?"Reviewed official-source phrase matched":"Configured coverage threshold met"):"Report stored; claims not verified";
+ if(region)what=count+" captured record(s) mention "+region+"; "+groups+" reviewed group label(s)";
+ else if(a)what+=" · "+metric(reportCount(a))+" included report(s)";
+ renderFields([["Report claim",rows.length?articleOf(rows[0]).title:"No current captured reports"],["Reports / publishers",count+" captured record(s) / "+groups+" reviewed publisher label(s)"],["Impact","Not assessed; client-site comparison unavailable"],["Confidence","Not assessed"+(region?"; region mention unverified":"")],["Confirmed",what],["Not confirmed","Event accuracy, exact location, proximity and operational effects"],["Next step",a?.kind==="official_notice"?"Read the original official notice; verify relevance before acting.":"Check original reports and seek independent corroboration."]]);
+ $("show-evidence").disabled=!rows.length;setText("show-evidence","View "+count+" source report"+(count===1?"":"s")+(region?" in region":""));updateAck()
+}
+function renderTimeline(){
+ const root=$("timeline");root.replaceChildren();
+ setText("timeline-scope",region?region+" · UTC · report timestamps":"UTC · stored publication dates & alert time");
+ const rows=scopedEvidence(),events=[];
+ for(const e of rows){const a=articleOf(e);if(a.published_at&&Number.isFinite(new Date(a.published_at).getTime()))events.push({stamp:a.published_at,type:"Reported publication",text:a.title,id:a.id})}
+ events.sort((x,y)=>new Date(x.stamp)-new Date(y.stamp)||x.id-y.id);
+ const sample=events.length<=4?events:events.slice(0,3).concat(events.at(-1));
+ if(selection?.kind==="alert"&&selection.alert.created_at)sample.push({stamp:selection.alert.created_at,type:"Alert raised",text:"Alert #"+selection.alert.id,alert:true});
+ sample.sort((x,y)=>new Date(x.stamp)-new Date(y.stamp));
+ if(!sample.length){root.append(el("p",selection?"No supplied publication time in this evidence. Unknown dates are not inferred.":"Select evidence to see reported publication and alert times.","empty"));return}
+ for(const item of sample){const d=el("div",null,"timeline-item"+(item.alert?" raised":""));const time=el("time",shortDate(item.stamp));time.dateTime=item.stamp;d.append(time,el("span",item.type,"type"),item.alert?el("strong",item.text):link(item.text,"/api/v1/articles/"+item.id));root.append(d)}
+ if(events.length>4){const scope=$("timeline-scope");scope.textContent+=" · 4 of "+events.length+" dated records shown"}
+}
+function setCard(id,value,note){$(id).replaceChildren(el("p",value,"card-value"),el("p",note,"card-note"))}
+function renderCards(){
+ const rows=scopedEvidence(),groups=scopeGroups(rows),a=selection?.kind==="alert"?selection.alert:null;
+ if(!selection){setCard("truth-card","Not assessed","Select evidence; read and check competing reports.");setCard("trend-card","No selected signal","Compare a supported baseline before judging changes.");setCard("connections-card","No selected records","Co-mentions do not establish relationships.");setCard("coordination-card","Not assessed","Similar headlines are not proof of coordination.");setCard("report-card","No selected evidence","Separate facts, assessments and gaps before release.");return}
+ setCard("truth-card",rows.length+" captured report(s) · "+groups+" reviewed publisher label(s)","Report count and publisher labels do not establish truth or independence.");
+ const ratio=a?.metrics?.volume_ratio;
+ if(a&&a.kind==="coverage_burst"&&a.metrics?.ratio_baseline_adequate&&ratio!==null&&ratio!==undefined&&Number.isFinite(Number(ratio)))setCard("trend-card",ratio+"× historical mean","Frozen watchlist alert; coverage volume, not event risk. Applies to full alert, not region.");
+ else setCard("trend-card","No comparable volume ratio","Use the existing coverage signals desk; no worsening claim.");
+ const org=new Map();for(const e of rows){const names=new Set((articleOf(e).entities||[]).filter(x=>x.kind==="organization").map(x=>x.name));for(const name of names)org.set(name,(org.get(name)||0)+1)}
+ if(org.size){const top=[...org.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3);const root=$("connections-card");root.replaceChildren(el("p",org.size+" named organisation(s)","card-value"));const ul=el("ul",null,"plain-list");for(const [name,n] of top)ul.append(el("li",name+" · "+n+" reports"));root.append(ul,el("p","Mention counts in selected evidence; not actual relationships.","card-note"))}
+ else setCard("connections-card","No named organisation in scope","Co-mentions do not establish relationships.");
+ const dup=a?.metrics?.current_duplicate_candidates;
+ setCard("coordination-card",Number.isFinite(dup)?dup+" possible duplicate report(s)":"No coordination assessment","Full alert copy-candidate count, where available. Shared text or timing does not establish coordination.");
+ setCard("report-card",region?"Unverified location: "+region:a?alertLabel(a):"Stored report selected","State the recorded signal, source limitations and what needs a human check. Use the report review workflow before release.");
+}
+function renderEvidence(){
+ const drawer=$("evidence-drawer"),rows=scopedEvidence();
+ drawer.hidden=!selection||!evidence.length;setText("evidence-title",region?"Source reports mentioning "+region:"Source reports");
+ setText("evidence-status",selection?rows.length+" displayed · "+evidenceTotal+" current captured record(s) in selected "+selection.kind:"No evidence selected");
+ setText("evidence-page",evidenceTotal?(evidenceOffset+1)+"–"+(evidenceOffset+evidence.length)+" / "+evidenceTotal:"");
+ $("evidence-prev").disabled=selection?.kind!=="alert"||evidenceOffset===0;$("evidence-next").disabled=selection?.kind!=="alert"||evidenceOffset+evidenceLimit>=evidenceTotal;
+ const root=$("evidence-list");root.replaceChildren();
+ for(const e of rows){const a=articleOf(e),d=el("article",null,"entry");
+ d.append(el("h3",a.title||"Untitled stored report"),el("span","Record #"+a.id+" · "+(a.publisher||a.source_name||"Unknown publisher")+" · "+fmtDate(a.published_at),"tag"));
+ if(e.included!==null&&e.included!==undefined)d.append(el("span",e.included?"Included in frozen alert metric":"Excluded from metric: "+(e.exclusion||"not included"),"tag"));
+ if(a.excerpt)d.append(el("p",a.excerpt));
+ const actions=el("div",null,"actions");const url=safeExternal(a.original_url)||safeExternal(a.url);if(url){const original=link("Original source ↗",url);original.target="_blank";original.rel="noopener noreferrer";actions.append(original)}actions.append(link("Stored record","/api/v1/articles/"+Number(a.id)));d.append(actions);root.append(d)}
+}
+function renderAll(){collectRegions();renderMap();renderBrief();renderTimeline();renderCards();renderEvidence()}
+async function search(){
+ const q=$("command-query").value.trim();if(!q)return;const token=++searchToken;$("search-results").hidden=false;$("clear-search").hidden=false;setText("search-status","Searching stored titles and excerpts…");$("result-list").replaceChildren();
+ try{const results=await get("/search?"+new URLSearchParams({q,limit:12}));if(token!==searchToken)return;setText("search-status",results.length?results.length+" matching records shown (up to 12)":"No matching collected records");
+ for(const a of results){const d=el("article",null,"result");d.append(el("h3",a.title),el("small",(a.publisher||a.source_name)+" · "+fmtDate(a.published_at)),nodeButton("Inspect stored report",()=>{selectArticle(a);$("map-heading").scrollIntoView({block:"nearest"})}));$("result-list").append(d)}
+ }catch(e){if(token===searchToken)setText("search-status","Search unavailable: "+e.message)}
+}
+$("command-search").addEventListener("submit",e=>{e.preventDefault();search()});
+$("clear-search").addEventListener("click",()=>{searchToken++;$("command-query").value="";$("search-results").hidden=true;$("clear-search").hidden=true;if(selection?.kind==="article"){clearSelection();loadAlerts()}});
+$("unread").addEventListener("change",()=>{alertOffset=0;loadAlerts()});
+$("alert-prev").addEventListener("click",()=>{alertOffset=Math.max(0,alertOffset-alertLimit);loadAlerts()});
+$("alert-next").addEventListener("click",()=>{if(alertOffset+alertLimit<alertTotal){alertOffset+=alertLimit;loadAlerts()}});
+$("evidence-prev").addEventListener("click",()=>{if(selection?.kind==="alert")selectAlert(selection.alert,Math.max(0,evidenceOffset-evidenceLimit))});
+$("evidence-next").addEventListener("click",()=>{if(selection?.kind==="alert"&&evidenceOffset+evidenceLimit<evidenceTotal)selectAlert(selection.alert,evidenceOffset+evidenceLimit)});
+$("show-evidence").addEventListener("click",()=>{$("evidence-drawer").hidden=false;$("evidence-drawer").open=true;$("evidence-drawer").scrollIntoView({block:"start"})});
+$("refresh-command").addEventListener("click",()=>{loadStatus();loadAlerts()});
+drawBase();loadStatus();loadAlerts();
+</script>
+</body>
+</html>

@@ -500,3 +500,94 @@ def test_coverage_signals_desktop_and_mobile(tmp_path):
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_command_desktop_mobile_and_evidence_failure(tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+    from test_phase3 import NOW, add, seed_burst
+    from app.models import Source, Watchlist
+    from app.monitor import run_analysis
+    from app.watchlists import Rules
+
+    db_url = f"sqlite:///{tmp_path/'command-browser.db'}"
+    engine = make_engine(db_url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        _, ids = seed_burst(s)
+        s.add(Watchlist(name="Japan warning", rules=Rules(
+            places=["Japan"], official_sources=[ids[3]], official_phrases=["official warning"]
+        ).model_dump()))
+        add(s, s.get(Source, ids[3]), "Japan official warning for coastal flooding", NOW, "warning")
+        s.commit()
+        assert run_analysis(s, now=NOW)["alerts_created"] == 2
+    engine.dispose()
+    with socket.socket() as soc:
+        soc.bind(("127.0.0.1", 0))
+        port = soc.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    password = "test-only-" + "c"*32
+    env = {**os.environ, "GC_DATABASE_URL": db_url, "GC_AUTH_MODE": "legacy",
+           "GC_ACCESS_TOKEN": password, "GC_PRODUCTION": "true"}
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+                               "--port", str(port)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                if httpx.get(url+"/health", timeout=.5, trust_env=False).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(.1)
+        else:
+            pytest.fail("Command server did not start")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("GC_CHROMIUM_PATH"), headless=True)
+            for width in (1366, 390, 360):
+                context = browser.new_context(viewport={"width": width, "height": 900},
+                                              http_credentials={"username": "analyst", "password": password})
+                page = context.new_page()
+                errors = []
+                page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+                page.goto(url+"/command")
+                expect(page.locator("#alert-list .alert-card")).to_have_count(2)
+                expect(page.locator("#land path").first).to_be_attached()
+                page.locator("#alert-list button", has_text="Trade coverage").click()
+                expect(page.locator("#brief-title")).to_have_text("Trade coverage")
+                expect(page.locator("#brief-fields")).to_contain_text("Configured coverage threshold met")
+                expect(page.locator("#unmapped")).to_be_visible()
+                page.get_by_role("button", name="India, 1 report mentions, severity not assessed").click()
+                expect(page.locator("#brief-title")).to_have_text("India · Trade coverage")
+                expect(page.locator("#timeline")).to_contain_text("India trade council")
+                page.locator("#show-evidence").click()
+                expect(page.locator("#evidence-list")).to_contain_text("India trade council")
+                expect(page.locator("#evidence-list a", has_text="Original source")).to_have_count(1)
+                page.locator("#alert-list button", has_text="Japan warning").click()
+                expect(page.locator("#brief-fields")).to_contain_text("Japan official warning")
+                expect(page.locator("#markers .marker")).to_have_count(1)
+                page.locator("#map-regions button", has_text="Japan").click()
+                expect(page.locator("#brief-title")).to_have_text("Japan · Japan warning")
+                expect(page.locator("#brief-fields")).to_contain_text("1 captured record(s) / 1 reviewed publisher label(s)")
+                expect(page.locator("#timeline")).to_contain_text("Japan official warning")
+                expect(page.locator("#threat")).to_have_text("Threat level: Not assessed")
+                expect(page.get_by_text("Client sites not available")).to_be_visible()
+                page.locator("#command-query").fill("India trade council")
+                page.get_by_role("button", name="Search evidence").click()
+                page.get_by_role("button", name="Inspect stored report").click()
+                expect(page.locator("#brief-title")).to_have_text("India trade council examines new export rules")
+                page.route("**/api/v1/alerts/*/evidence?**", lambda r: r.fulfill(status=503, json={}))
+                page.locator("#alert-list button", has_text="Trade coverage").click()
+                expect(page.locator("#brief-kind")).to_have_text("EVIDENCE UNAVAILABLE")
+                expect(page.locator("#markers .marker")).to_have_count(0)
+                expect(page.locator("#show-evidence")).to_be_disabled()
+                page.unroute("**/api/v1/alerts/*/evidence?**")
+                page.locator("#alert-list button", has_text="Trade coverage").click()
+                expect(page.locator("#brief-fields")).to_contain_text("Configured coverage threshold met")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert page.evaluate("document.fonts.ready.then(() => [...document.fonts].some(f => f.family === 'Rajdhani' && f.status === 'loaded'))")
+                assert not errors, errors
+                page.get_by_role("link", name="Open alert inbox").click()
+                expect(page.locator("#list-title")).to_have_text("Alert inbox")
+                context.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

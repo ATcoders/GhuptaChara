@@ -44,7 +44,7 @@ def readiness(session=Depends(get_session)):
 
 @app.get("/")
 def root() -> dict[str, str]:
-    return {"name": settings.app_name, "status": "analyst-pilot", "dashboard": "/dashboard", "docs": "/docs"}
+    return {"name": settings.app_name, "status": "analyst-pilot", "dashboard": "/dashboard", "command": "/command", "docs": "/docs"}
 
 app.include_router(router)
 app.include_router(research_router)
@@ -53,6 +53,18 @@ app.include_router(monitor_router)
 app.include_router(workflow_router)
 app.include_router(visual_router)
 app.include_router(signals_router)
+
+@app.get("/command", include_in_schema=False)
+def command_desk():
+    return analyst_page("command.html")
+
+
+@app.get("/command-assets/{filename}", include_in_schema=False)
+def command_font(filename: str):
+    if filename not in {"Rajdhani-Regular.ttf", "Rajdhani-SemiBold.ttf", "ShareTechMono-Regular.ttf"}:
+        return JSONResponse({"detail": "Not found"}, status_code=404)
+    return FileResponse(Path(__file__).with_name("fonts") / filename, media_type="font/ttf")
+
 
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():

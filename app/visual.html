@@ -8,7 +8,7 @@
 </style>
 </head>
 <body>
-<header><strong>GHUPTACHARA</strong><nav aria-label="Sections"><a href="/dashboard">Coverage dashboard</a><a href="/research">Research desk</a><a href="/monitor">Monitoring desk</a><a href="/workflow">Analyst workflow</a><a href="/visual" aria-current="page">Visual intelligence</a><a href="/signals">Coverage signals</a></nav></header>
+<header><strong>GHUPTACHARA</strong><nav aria-label="Sections"><a href="/command">Command</a><a href="/dashboard">Coverage dashboard</a><a href="/research">Research desk</a><a href="/monitor">Monitoring desk</a><a href="/workflow">Analyst workflow</a><a href="/visual" aria-current="page">Visual intelligence</a><a href="/signals">Coverage signals</a></nav></header>
 <main>
 <h1>Visual intelligence</h1><p class="muted">Explore dated public-news story candidates, region mentions, and evidence-backed publishing and image clues.</p>
 <form id="scope-form" class="toolbar">
@@ -76,7 +76,7 @@ $("images-prev").addEventListener("click",()=>{imageOffset=Math.max(0,imageOffse
 for(const b of document.querySelectorAll("button[data-view]"))b.addEventListener("click",()=>setView(b.dataset.view));
 $("scope-form").addEventListener("submit",e=>{e.preventDefault();load()});$("story").addEventListener("change",()=>{clearDetail("Evidence","Choose a candidate.");render()});
 $("as-of").value=new Date().toISOString().slice(0,10);
-Promise.allSettled([req("/capabilities").then(d=>{caps=d}),req("/basemap").then(d=>{basemap=d})]).then(load);
+Promise.allSettled([req("/capabilities").then(d=>{caps=d}),req("/basemap").then(d=>{basemap=d})]).then(async()=>{await load();const requested=new URLSearchParams(location.search).get("view");if(["map","graph","sync","images"].includes(requested)&&requested!=="map")setView(requested)});
 </script>
 </body>
 </html>
