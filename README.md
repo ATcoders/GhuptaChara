@@ -43,3 +43,5 @@ Phase 5 (v0.7): contextual English topic/tone analysis, expanded explicit public
 Phase 6 (v0.8): offline broad-region event-mention maps, evidence-linked public institution graphs, cited analyst location judgments, synchronized publishing clues, and redacted local image inspection/reuse checks. [Visual intelligence setup](docs/PHASE6_VISUAL.md).
 
 v0.9 audit increment: [Coverage signals](docs/COVERAGE_SIGNALS.md) — fixed-panel, duplicate-aware multi-period topic-share screening using robust historical median/MAD and publisher agreement, with complete evidence drill-down. No multilingual/paid AI model; image uploads now have an overall body deadline.
+
+Built-in [source catalog](docs/SOURCE_CATALOG.md): 35 English RSS/Atom candidates, idempotent startup registration, publisher grouping, source filters, individual permission review and sequential approved-source collection. No paid API or automatic rights approval.

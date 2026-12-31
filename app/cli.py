@@ -10,6 +10,7 @@ from app.audit import record
 from app.collector import collect_source, validate_public_url, canonical_article_url
 from app.db import SessionLocal
 from app.models import Source, CollectionRun, Article
+from app.source_catalog import catalog_status, seed_catalog
 from app.scheduling import CollectionUnavailable, HostDeferred, interval, now_utc, recover_stale_runs
 
 
@@ -41,9 +42,11 @@ def main():
     add.add_argument("url")
     add.add_argument("--interval", type=int, default=1800)
     sub.add_parser("list-sources")
+    sub.add_parser("seed-catalog", help="Register missing built-in feeds without approving or fetching them")
+    sub.add_parser("catalog", help="Show built-in feed information and registration status")
     collect = sub.add_parser("collect")
     collect.add_argument("--source-id", type=int)
-    collect.add_argument("--approved-only", action="store_true")
+    collect.add_argument("--approved-only", action="store_true", help="Compatibility option: collection always requires approval")
     edit = sub.add_parser("edit-source")
     edit.add_argument("id", type=int)
     edit.add_argument("--name")
@@ -76,6 +79,11 @@ def main():
                 session.add(Source(name=name_value(args.name), url=args.url, interval_seconds=interval(args.interval)))
                 session.commit()
                 print("Source added (manual only until explicitly scheduled)")
+            elif args.command == "seed-catalog":
+                result = seed_catalog(session)
+                print(f"Source catalog: {result['added']} added, {result['already_registered']} already registered. Review permissions before collection.")
+            elif args.command == "catalog":
+                print(json.dumps(catalog_status(session), ensure_ascii=True, indent=2))
             elif args.command == "list-sources":
                 for source in session.scalars(select(Source).order_by(Source.id)):
                     print(f"{source.id}: {source.name} - {source.url} [{source.review_status}] "
@@ -84,21 +92,19 @@ def main():
                 recovered = recover_stale_runs(session) if args.recover else 0
                 print(json.dumps({**source_health(session), "recovered": recovered}, ensure_ascii=True, indent=2))
             elif args.command == "collect":
-                query = select(Source.id).where(Source.review_status != "paused", Source.enabled.is_(True)).order_by(Source.id)
-                if args.approved_only:
-                    query = query.where(Source.review_status == "approved")
+                query = select(Source.id).where(Source.review_status == "approved", Source.enabled.is_(True)).order_by(Source.id)
                 if args.source_id is not None:
                     query = query.where(Source.id == args.source_id)
                 ids = list(session.scalars(query))
                 session.commit()
                 if not ids:
-                    raise ValueError("No matching enabled sources configured")
+                    raise ValueError("No matching approved, enabled sources. Review source permissions first.")
                 failed = False
                 for sid in ids:
                     try:
                         source = session.get(Source, sid)
                         label = source.name
-                        run = collect_source(session, source, approved_only=args.approved_only)
+                        run = collect_source(session, source, approved_only=True)
                         print(f"{label}: {run.inserted_count}/{run.found_count} new records; {run.skipped_count} skipped; HTTP {run.http_status}")
                     except (CollectionUnavailable, HostDeferred):
                         print(f"Source {sid}: deferred (lease/cooldown)")

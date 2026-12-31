@@ -138,6 +138,36 @@ def test_desktop_and_mobile_analyst_flow(tmp_path):
             page.get_by_role("button", name="Save source review").click()
             expect(page.locator("#review-message")).to_have_text("Source review saved.")
             expect(page.get_by_role("button", name="Collect Alpha")).to_be_visible()
+            # Install without network, filter catalog, and use the reviewed-only bulk UI.
+            from app.source_catalog import CATALOG
+            page.get_by_role("button", name="Install built-in catalog").click()
+            expect(page.locator("#catalog-message")).to_contain_text(f"{len(CATALOG)} new sources registered")
+            page.get_by_role("button", name="Install built-in catalog").click()
+            expect(page.locator("#catalog-message")).to_contain_text("0 new sources registered")
+            page.locator("#source-query").fill("Yonhap")
+            expect(page.locator("#source-filter-status")).to_have_text(f"Showing 2 of {len(CATALOG)+5} registered sources")
+            expect(page.locator("#sources")).to_contain_text("Korean peninsula")
+            page.get_by_role("button", name="Review Yonhap News", exact=True).click()
+            expect(page.locator("#review-url")).to_have_value("https://en.yna.co.kr/channel/index")
+            expect(page.locator("#review-note")).to_have_value("")
+            expect(page.locator("#confirm-rights")).not_to_be_checked()
+            page.locator("#source-query").fill("")
+            page.locator("#source-filter").select_option("approved")
+            # Stub only the network-facing collection response; actual endpoint and
+            # persisted articles are tested in test_source_catalog.py.
+            calls = []
+            def collect_fixture(route):
+                calls.append(route.request.url)
+                if route.request.url.endswith("/1/collect"):
+                    route.fulfill(json={"status": "completed", "new_articles": 1, "found_articles": 1, "skipped_articles": 0})
+                else:
+                    route.fulfill(status=429, json={"detail": "Source cooling down"})
+            page.route("**/api/v1/sources/*/collect", collect_fixture)
+            page.get_by_role("button", name="Collect approved sources", exact=True).click()
+            expect(page.locator("#collection-message")).to_contain_text("1 completed · 1 failed/deferred · 1 new articles")
+            assert len(calls) == 2
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert not errors, errors
             # Do not fetch fictional URLs. API fixture tests cover collection.
             page.get_by_role("link", name="Research desk").click()
             expect(page.get_by_role("heading", name="Research desk")).to_be_visible()

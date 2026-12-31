@@ -209,6 +209,22 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path, monkeyp
             assert security["current_units"] == 24 and security["current_share_pct"] == 80
             proof = signal_evidence(s, signal_date, 1, 4, period=4, topic="security")
             assert proof["matching_units"] == proof["total_records"] == 24
+        # Concurrent catalog registration uses the unique URL constraint,
+        # preserves existing sources and does not schedule or fetch anything.
+        from app.source_catalog import seed_catalog, CATALOG
+        barrier = Barrier(2)
+        def install():
+            with Session(pg) as s:
+                barrier.wait(timeout=5)
+                return seed_catalog(s)["added"]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            pending = [pool.submit(install) for _ in range(2)]
+            assert sum(x.result(timeout=20) for x in pending) == len(CATALOG)
+        with Session(pg) as s:
+            rows = list(s.scalars(select(Source).where(Source.url.in_([f.url for f in CATALOG]))))
+            assert len(rows) == len(CATALOG)
+            assert all(r.review_status == "unreviewed" and not r.schedule_enabled for r in rows)
+            assert s.get(Source, 7).name == "Legacy"
 
     finally:
         sqlite.dispose()

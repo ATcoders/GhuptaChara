@@ -4,12 +4,12 @@ Migrate the database, then configure feeds whose publishers permit the intended 
 
 ```bash
 python -m alembic upgrade head
-python -m app.cli add-source "Example public RSS" "https://example.org/feed.xml"
+python -m app.cli seed-catalog
 python -m app.cli list-sources
-python -m app.cli collect
+python -m app.cli collect --approved-only
 ```
 
-Replace the example URL with a real permission-reviewed feed; see
+Record each source permission in the dashboard or CLI before collecting; see
 [SOURCE_CATALOG.md](SOURCE_CATALOG.md). Manual collection is the default; the separately configured worker can collect explicitly scheduled approved HTTPS feeds. See PHASE2_COLLECTION.md.
 Use `collect --source-id ID` for one configured feed. The command returns
 a nonzero exit code if any attempted source failed or if no source was found.
@@ -24,7 +24,7 @@ The 0002 migration preserves old records; prior unattributed runs remain
 unattributed and missing dates remain unknown until a feed provides them.
 
 ## Limits
-- No full-article fetching, automatic source enrollment or paid APIs. Scheduling is opt-in.
+- No full-article fetching or paid APIs. Built-in catalog registration is offline; permission approval and scheduling are opt-in.
 - No bypassing access controls or redirect restrictions; use the final
   permission-reviewed HTTPS feed URL when a redirect occurs.
 - 250 parsed entries per feed, max 2 MB; invalid and over-limit entries are counted as skipped (historic counts unknown); old records not currently in the feed may never
@@ -37,8 +37,7 @@ unattributed and missing dates remain unknown until a feed provides them.
 
 The source registry and dashboard now support permission review and manual
 collection from approved, registered HTTPS feeds. CLI registration remains
-local/trusted. Use `collect --approved-only` to restrict CLI collection to
-approved feeds; paused feeds are excluded.
+local/trusted. All CLI collection now requires approved enabled HTTPS feeds with recorded permission. `--approved-only` remains accepted; paused and unreviewed feeds are excluded.
 
 The previous DNS preflight-only gap is addressed by connecting to a validated
 numeric address and retaining HTTPS hostname verification. Redirects are capped and revalidated as described in SECURITY.md; uncompressed responses and bounded XML are required. This is not
