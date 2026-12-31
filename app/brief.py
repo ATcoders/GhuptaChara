@@ -10,6 +10,7 @@ from app.intelligence import ANALYSIS_VERSION
 from app.coverage import entity_kind
 from app.models import Article, CollectionRun, DiscoveryRecord, Source
 from app.narratives import headline_coverage_groups
+from app.source_catalog import catalog_details
 
 MIN_MATCHED_ARTICLES = 10
 MIN_MATCHED_SOURCES = 2
@@ -150,6 +151,7 @@ def source_health(session: Session) -> dict:
             flags.append("stale_run" if latest.status == "running" else "crash_recovered")
         output.append({
             "id": src.id, "name": src.name, "url": src.url, "articles": count,
+            "catalog": catalog_details(src.url),
             "publisher": src.publisher, "source_kind": src.source_kind, "connector_kind": src.connector_kind,
             "review_status": src.review_status, "permission_url": src.permission_url,
             "permission_note": src.permission_note, "reviewed_at": utc_stamp(src.reviewed_at).isoformat() if src.reviewed_at else None,

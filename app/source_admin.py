@@ -13,10 +13,21 @@ from app.audit import record
 from app.brief import utc_stamp, source_health
 from app.collector import canonical_article_url, collect_source
 from app.models import CollectionRun, Source
+from app.source_catalog import catalog_status, seed_catalog
 from app.scheduling import CollectionUnavailable, HostDeferred, LeaseLost
 
 router = APIRouter(prefix="/api/v1/sources", tags=["source management"])
 collection_lock = Lock()
+
+
+@router.get("/catalog")
+def get_catalog(session: Session = Depends(get_session)):
+    return catalog_status(session)
+
+
+@router.post("/catalog/install")
+def install_catalog(session: Session = Depends(get_session)):
+    return seed_catalog(session)
 
 
 class SourceReview(BaseModel):

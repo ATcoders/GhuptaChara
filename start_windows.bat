@@ -9,6 +9,8 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 goto fail
 ".venv\Scripts\python.exe" -m alembic upgrade head
 if errorlevel 1 goto fail
+".venv\Scripts\python.exe" -m app.cli seed-catalog
+if errorlevel 1 goto fail
 echo Open http://127.0.0.1:8000/dashboard in your browser.
 echo Keep this window open while using GhuptaChara.
 ".venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000

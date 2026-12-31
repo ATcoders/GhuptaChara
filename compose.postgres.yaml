@@ -28,7 +28,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["python", "-m", "alembic", "upgrade", "head"]
+    command: ["sh", "-c", "python -m alembic upgrade head && python -m app.cli seed-catalog"]
   app:
     <<: *gc
     depends_on:

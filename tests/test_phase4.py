@@ -250,3 +250,22 @@ def test_named_reverse_proxy_disabled_user_and_rejected_and_corrupted_report(set
         s.commit()
     with client("reviewer1") as c:
         assert c.get(API+"/me").status_code==401
+
+
+def test_catalog_install_requires_admin_and_same_origin(setup):
+    path = "/api/v1/sources/catalog/install"
+    with client("viewer1") as c:
+        assert c.get("/api/v1/sources/catalog").status_code == 200
+        assert c.post(path).status_code == 403
+    with client("analyst1") as c:
+        assert c.post(path).status_code == 403
+    with client("admin1") as c:
+        assert c.post(path, headers={"Origin": "https://evil.example"}).status_code == 403
+        result = c.post(path)
+        assert result.status_code == 200
+        assert result.json()["added"] >= 25
+    eng, _ = setup
+    with Session(eng) as session:
+        event = session.scalar(select(AuditEvent).where(AuditEvent.entity == "Source", AuditEvent.action == "create",
+                                                       AuditEvent.actor.like("%:admin1")))
+        assert event is not None

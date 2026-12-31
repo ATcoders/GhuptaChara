@@ -34,9 +34,10 @@ tables and columns, and returns 503 for an unavailable/outdated schema.
    This is an operator attestation, not legal verification by the software.
 3. Click **Collect [source]**. It performs one manual request, records safe
    failure types and refreshes the dashboard. No paid API is required.
-4. A paused source cannot be collected via the dashboard or CLI. CLI collection
-   defaults to existing non-paused sources for backwards compatibility;
-   use `python -m app.cli collect --approved-only` to require recorded review.
+4. Only approved enabled HTTPS sources with recorded permission can be collected
+   via the dashboard or CLI. The compatibility flag `--approved-only` is accepted.
+   Use the [built-in catalog](SOURCE_CATALOG.md) and Collect approved sources
+   to avoid individually typing feed URLs.
 5. Manual collection remains the default. For approved feeds only, the Phase 2 worker supports explicit opt-in scheduling, shared host cooldowns, and durable database leases. See PHASE2_COLLECTION.md. These controls are not a guarantee of compliance with each publisher's rate limit.
 
 The web UI cannot register arbitrary fetch URLs; trusted CLI registration only.
