@@ -196,6 +196,18 @@ def test_postgres_upgrade_transfer_brief_and_concurrent_leases(tmp_path, monkeyp
                 return auth.reserve(s, ["pg-peer", "pg-account"], 1)
         with ThreadPoolExecutor(max_workers=6) as pool:
             assert sum(pool.map(lambda _: attempt(), range(8))) == 3
+        # Same robust signal, complete denominator and evidence on PostgreSQL.
+        from test_signals import seed_signals, AS_OF
+        from app.signals import build_signals, signal_evidence
+        with Session(pg) as s:
+            seed_signals(s)
+        with Session(pg) as s:
+            signals = build_signals(s, AS_OF, 1, 4)
+            security = next(t for t in signals["topics"] if t["topic"] == "security")
+            assert signals["eligible_publishers"] == 3 and security["flag"] == "increase"
+            assert security["current_units"] == 24 and security["current_share_pct"] == 80
+            proof = signal_evidence(s, AS_OF, 1, 4, period=4, topic="security")
+            assert proof["matching_units"] == proof["total_records"] == 24
 
     finally:
         sqlite.dispose()

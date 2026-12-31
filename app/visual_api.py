@@ -1,4 +1,5 @@
 """Read-only public evidence visuals plus authenticated analyst assessments and local image checks."""
+import asyncio
 from datetime import date, datetime, timezone
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -28,6 +29,7 @@ STAFF = (*AUTHORS, "reviewer")
 NEAR_LIMIT = 2000
 NEAR_DISTANCE = 5
 UPLOAD_SLOTS = BoundedSemaphore(4)
+UPLOAD_TIMEOUT_SECONDS = 30
 
 
 @router.get("/capabilities")
@@ -227,10 +229,14 @@ async def upload_image(request: Request, article_id: int = Query(gt=0), confirme
         raise HTTPException(429, "Image upload capacity busy")
     try:
         data = bytearray()
-        async for chunk in request.stream():
-            if len(data) + len(chunk) > MAX_BYTES:
-                raise HTTPException(413, "Image exceeds 5 MiB")
-            data.extend(chunk)
+        try:
+            async with asyncio.timeout(UPLOAD_TIMEOUT_SECONDS):
+                async for chunk in request.stream():
+                    if len(data) + len(chunk) > MAX_BYTES:
+                        raise HTTPException(413, "Image exceeds 5 MiB")
+                    data.extend(chunk)
+        except TimeoutError as exc:
+            raise HTTPException(408, "Image upload deadline exceeded") from exc
         return await run_in_threadpool(persist_image, session, article_id, user.id, bytes(data), media)
     finally:
         UPLOAD_SLOTS.release()

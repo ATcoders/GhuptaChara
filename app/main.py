@@ -17,12 +17,13 @@ from app.source_admin import router as source_admin_router
 from app.monitor_api import router as monitor_router
 from app.workflow import router as workflow_router
 from app.visual_api import router as visual_router
+from app.signals_api import router as signals_router
 from app.models import DiscoveryRecord, LocationAssessment, ImageInspection
 from app.models import AnalysisState, Story, StoryArticle, StoryToken, Watchlist, Alert, AlertEvidence
 from app.config import settings
 from app.origin import write_origin_allowed
 
-app = FastAPI(title=settings.app_name, version="0.8.0")
+app = FastAPI(title=settings.app_name, version="0.9.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
@@ -51,6 +52,7 @@ app.include_router(source_admin_router)
 app.include_router(monitor_router)
 app.include_router(workflow_router)
 app.include_router(visual_router)
+app.include_router(signals_router)
 
 @app.get("/dashboard", include_in_schema=False)
 def dashboard():
@@ -71,6 +73,10 @@ def workflow_desk():
 @app.get("/visual", include_in_schema=False)
 def visual_desk():
     return analyst_page("visual.html")
+
+@app.get("/signals", include_in_schema=False)
+def signals_desk():
+    return analyst_page("signals.html")
 
 def analyst_page(filename):
     path = Path(__file__).with_name(filename)

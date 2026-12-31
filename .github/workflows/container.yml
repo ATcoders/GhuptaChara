@@ -26,6 +26,8 @@ jobs:
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/visual | grep "Visual intelligence"
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/visual/basemap | grep -o "Natural Earth"
           curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/visual/snapshot
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/signals | grep "Coverage signals"
+          curl -fsS -u analyst:ci-test-only-012345678901234567890123 http://localhost:8000/api/v1/signals | grep insufficient_data
 
       - if: always()
         run: docker logs gc-test || true
