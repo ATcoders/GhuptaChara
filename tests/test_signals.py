@@ -15,20 +15,22 @@ from app.models import Article, Source
 AS_OF = date(2024, 1, 15)
 
 
-def seed_signals(s, *, current=8, baseline=(1, 1, 1, 8), groups=3):
+def seed_signals(s, *, current=8, baseline=(1, 1, 1, 8), groups=3,
+                 namespace="p", label_prefix="Publisher", as_of=AS_OF):
     """Ten unique items per complete publisher/day. One historical outlier."""
     for group in range(groups):
-        src = Source(name=f"Fixture {group}", publisher=f"Publisher {group}",
-                     url=f"https://p{group}.example/rss", review_status="approved",
-                     permission_url=f"https://p{group}.example/terms", permission_note="Synthetic fixture")
+        host = f"{namespace}{group}.example"
+        src = Source(name=f"Fixture {namespace} {group}", publisher=f"{label_prefix} {group}",
+                     url=f"https://{host}/rss", review_status="approved",
+                     permission_url=f"https://{host}/terms", permission_note="Synthetic fixture")
         s.add(src)
         s.flush()
         for offset, positives in enumerate((*baseline, current)):
-            stamp = datetime.combine(AS_OF-timedelta(days=4-offset), datetime.min.time(), timezone.utc)
+            stamp = datetime.combine(as_of-timedelta(days=4-offset), datetime.min.time(), timezone.utc)
             for i in range(10):
                 subject = "Ransomware alert" if i < positives else "Library reading programme"
                 s.add(Article(source_id=src.id, title=f"{subject} bulletin {group} {offset} {i}",
-                              canonical_url=f"https://p{group}.example/{offset}/{i}",
+                              canonical_url=f"https://{host}/{offset}/{i}",
                               published_at=stamp+timedelta(hours=i), collected_at=stamp+timedelta(days=1)))
         s.flush()
     s.commit()
@@ -193,3 +195,14 @@ def test_missing_days_and_unreviewed_approved_label(signal_db):
         result = build_signals(s, AS_OF, 7, 4)
         assert result["status"]=="insufficient_data"
         assert all(not g["eligible"] for g in result["publisher_diagnostics"])
+
+
+def test_separate_scenario_in_shared_database(signal_db):
+    from app.signals import build_signals
+    second = date(2024, 6, 15)
+    with Session(signal_db) as s:
+        seed_signals(s)
+        seed_signals(s, namespace="signal-pg-", label_prefix="Signal PG Publisher", as_of=second)
+        r = build_signals(s, second, 1, 4)
+        assert r["eligible_publishers"] == 3 and r["dated_records"] == 150
+        assert next(t for t in r["topics"] if t["topic"] == "security")["current_units"] == 24
