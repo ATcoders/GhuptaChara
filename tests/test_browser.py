@@ -413,3 +413,60 @@ def test_visual_desk_desktop_and_mobile(tmp_path):
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_coverage_signals_desktop_and_mobile(tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+    from test_signals import seed_signals
+    db_url = f"sqlite:///{tmp_path/'signals-browser.db'}"
+    engine = make_engine(db_url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        seed_signals(s)
+    engine.dispose()
+    with socket.socket() as soc:
+        soc.bind(("127.0.0.1",0))
+        port=soc.getsockname()[1]
+    url=f"http://127.0.0.1:{port}"
+    password="test-only-"+"s"*32
+    env={**os.environ,"GC_DATABASE_URL":db_url,"GC_AUTH_MODE":"legacy","GC_ACCESS_TOKEN":password,"GC_PRODUCTION":"true"}
+    server=subprocess.Popen([sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(port)],
+                            env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                if httpx.get(url+"/health",timeout=.5,trust_env=False).status_code==200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(.1)
+        else:
+            pytest.fail("Signals server did not start")
+        assert httpx.get(url+"/signals",trust_env=False).status_code==401
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get("GC_CHROMIUM_PATH"),headless=True)
+            context=browser.new_context(viewport={"width":1366,"height":900},
+                                        http_credentials={"username":"analyst","password":password})
+            page=context.new_page()
+            errors=[]
+            page.on("pageerror",lambda e: errors.append(str(e)))
+            page.goto(url+"/signals")
+            page.locator("#asof").fill("2024-01-15")
+            page.locator("#days").select_option("1")
+            page.locator("#history").select_option("4")
+            page.get_by_role("button",name="Screen coverage").click()
+            expect(page.locator("#status")).to_contain_text("2 topic shift flags")
+            page.get_by_role("button",name="Inspect security evidence").click()
+            expect(page.locator("#detail")).to_contain_text("80.0%")
+            page.get_by_role("button",name="Topic records",exact=True).last.click()
+            expect(page.locator("#detail-status")).to_contain_text("of 24 stored records")
+            expect(page.locator("#detail a",has_text="Stored record")).to_have_count(20)
+            page.get_by_role("button",name="More records").click()
+            expect(page.locator("#detail a",has_text="Stored record")).to_have_count(4)
+            page.set_viewport_size({"width":390,"height":844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert not errors,errors
+            context.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

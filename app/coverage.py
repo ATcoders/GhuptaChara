@@ -24,8 +24,8 @@ def evidence(item):
 
 
 def publisher_key(item):
-    name = (item.get("publisher") or "").strip()
-    return ("publisher", name.casefold()) if name else ("unverified_feed", item["source_id"])
+    name = " ".join((item.get("publisher") or "").casefold().split())
+    return ("publisher", name) if name else ("unverified_feed", item["source_id"])
 
 
 def publisher_balanced(before, after, topics):

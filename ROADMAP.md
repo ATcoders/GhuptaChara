@@ -59,7 +59,7 @@ The following supersedes the old development milestones for subsequent work.
 | 3 | Event stories, watchlists, evidence-threshold alerts | Merged (PR #21); all six CI jobs passed |
 | 4 | Analyst workflow, credibility, audit history, roles and CSRF/rate limits | Merged (PR #23); both merged-commit workflows passed |
 | 5 | English model improvement, evaluation workflow, permitted connectors | Merged (PR #24); all PR checks passed; multilingual deferred, independent labels pending |
-| 6 | Visual evidence explorer, map and graph, image checks | Implemented; operational validation pending |
+| 6 | Visual evidence explorer, map and graph, image checks | Merged (PR #25); all main-commit CI jobs passed; operational validation pending |
 
 See [Phase 1 audit and verification](docs/PHASE1_AUDIT.md), [Phase 2 setup and verification](docs/PHASE2_COLLECTION.md), and [Phase 3 monitoring desk](docs/PHASE3_MONITOR.md).
 
@@ -68,3 +68,12 @@ See [Phase 4 analyst workflow](docs/PHASE4_WORKFLOW.md).
 See [Phase 5 analysis and permitted discovery](docs/PHASE5_ANALYSIS.md).
 
 See [Phase 6 visual intelligence](docs/PHASE6_VISUAL.md).
+
+## v0.9 audit increment
+
+- [x] Robust long-baseline publisher-panel coverage screening, duplicate-component audit and insufficient-coverage diagnostics.
+- [x] Reproduced publisher-label whitespace grouping issue and image upload deadline issue; regression tests added.
+- [x] Replayed existing English development benchmarks; no independent accuracy claim.
+- [ ] Independent real-world labels, live source pilot, production operational/security validation.
+
+See [coverage signals method](docs/COVERAGE_SIGNALS.md).

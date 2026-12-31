@@ -287,3 +287,30 @@ def test_visual_sample_caps(setup, monkeypatch):
     assert not result["synchronized_candidates"]
     records = {a["id"] for a in result["evidence"]}
     assert set(result["locations"][0]["article_ids"]) <= records
+
+
+def test_image_upload_deadline_releases_slot(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from app import visual_api
+
+    class SlowRequest:
+        def __init__(self):
+            self.headers = {"content-type": "image/png"}
+            self.state = SimpleNamespace(principal=auth.Principal(1, "analyst", "analyst"))
+
+        async def stream(self):
+            yield b"data"
+            await asyncio.sleep(0.05)
+            yield b"more"
+
+    monkeypatch.setattr(visual_api, "UPLOAD_TIMEOUT_SECONDS", 0.01, raising=False)
+    # A trickling body must finish/refuse before decoding or opening a write transaction.
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(visual_api.upload_image(SlowRequest(), article_id=1, confirmed=True, session=None))
+    assert e.value.status_code == 408
+    slots = visual_api.UPLOAD_SLOTS
+    assert all(slots.acquire(blocking=False) for _ in range(4))
+    for _ in range(4):
+        slots.release()

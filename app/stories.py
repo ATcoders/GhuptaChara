@@ -136,7 +136,7 @@ def story_list(session, *, offset=0, limit=30, min_reports=2, q=""):
                        "latest_seen_at": aware(story.latest_seen_at).isoformat(), "anchor_event_at": aware(story.anchor_event_at).isoformat(),
                        "date_basis": story.date_basis, "reports": reports, "copy_candidates": copies,
                        "feeds": [{"id": x.id, "name": x.name, "publisher": x.publisher, "review_status": x.review_status} for x in publishers],
-                       "publisher_groups": sorted({(x.publisher or "").strip().casefold() for x in publishers if (x.publisher or "").strip()}),
+                       "publisher_groups": sorted({" ".join((x.publisher or "").casefold().split()) for x in publishers if (x.publisher or "").strip()}),
                        "evidence_url": f"/api/v1/stories/{story.id}/articles"})
     return {"total": total, "offset": offset, "limit": limit, "stories": output,
             "method": "Fixed-anchor lexical candidate clusters, not confirmed event identity or source independence."}

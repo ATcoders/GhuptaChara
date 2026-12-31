@@ -56,3 +56,7 @@ Upgrade to the current head (0009) with `python -m alembic upgrade head` after m
 ## Phase 6
 
 Back up your database, run `python -m alembic upgrade head`, and `python -m app.monitor run --drain`. Open http://127.0.0.1:8000/visual. Named analyst accounts are required for location judgments and image checks. See [Phase 6 instructions](docs/PHASE6_VISUAL.md).
+
+## v0.9: long-baseline coverage signals
+
+No new schema migration. After the usual backup/install/upgrade, open http://127.0.0.1:8000/signals. Select a completed UTC date, period length and historical depth; collect sufficient approved-source data to build a comparable publisher panel. See [method and exact commands](docs/COVERAGE_SIGNALS.md).

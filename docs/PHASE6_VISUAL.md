@@ -55,7 +55,7 @@ Authenticated endpoints (read-only for legacy automatic exploration):
 - GET `/api/v1/visual/basemap` (local asset) and `/api/v1/visual/capabilities`.
 - GET/POST `/api/v1/visual/stories/{id}/assessments` (staff history, analyst writes; GET `region`, pagination).
 - GET `/api/v1/visual/images` (staff, optional article ID, pagination), GET `/api/v1/visual/images/{id}` (exact reuse pagination and bounded perceptual clues).
-- POST `/api/v1/visual/images?article_id=ID&confirmed=true`, named analyst/admin, same-origin write headers, supported raw image content type. Bodies are streamed and size-capped; upload/decode concurrency is bounded. Repeating exact bytes for the same article returns the existing record.
+- POST `/api/v1/visual/images?article_id=ID&confirmed=true`, named analyst/admin, same-origin write headers, supported raw image content type. Bodies are streamed and size-capped; from v0.9 there is also a 30-second body deadline. Upload/decode concurrency is bounded. Repeating exact bytes for the same article returns the existing record.
 
 ```console
 python -m pytest -q tests/test_phase6.py
